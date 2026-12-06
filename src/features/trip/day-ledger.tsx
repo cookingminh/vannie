@@ -574,7 +574,7 @@ function ActRow({
         hovered && styles.lift,
         pressed && { transform: [{ scale: 0.99 }] },
         { flex: wide ? 1.25 : 1 },
-        !wide && { alignSelf: 'flex-start' },
+        { alignSelf: 'flex-start' },
       ]}>
       <View style={[styles.planStripe, { backgroundColor: vivid(a.category) }]} />
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
@@ -701,7 +701,7 @@ function ActRow({
               </Text>
             ) : null}
             <View style={{ flex: 1 }} />
-            <Text style={styles.moneyOf}>/ {a.est_cost ? `~${formatMoneyShort(a.est_cost)}` : '0đ'}</Text>
+            <Text style={styles.moneyOf}>{a.est_cost ? `dự kiến ${formatMoneyShort(a.est_cost)}` : 'không dự kiến'}</Text>
           </>
         ) : (
           <>
