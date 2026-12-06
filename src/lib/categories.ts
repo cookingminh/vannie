@@ -11,7 +11,7 @@ export const CATEGORIES: Record<Category, CategoryInfo> = {
   eat: { key: 'eat', name: 'Ăn uống', color: '#C2391C', bg: '#FFE8E1', icon: 'catEat' },
   play: { key: 'play', name: 'Vui chơi', color: '#0A7A5C', bg: '#DCF7EE', icon: 'catPlay' },
   shop: { key: 'shop', name: 'Mua sắm', color: '#8A5C00', bg: '#FFF5D6', icon: 'catShop' },
-  other: { key: 'other', name: 'Khác', color: '#5C5A78', bg: '#ECEAF5', icon: 'catOther' },
+  other: { key: 'other', name: 'Khác', color: '#5C5A78', bg: '#EFE7DB', icon: 'catOther' },
 };
 
 export const CATEGORY_ORDER: Category[] = ['go', 'stay', 'eat', 'play', 'shop', 'other'];

@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, useWindowDimensions, View, type ViewStyle } from 'react-native';
 import Animated, { FadeIn, FadeInDown, LinearTransition } from 'react-native-reanimated';
 
 import { PaperPlane } from '@/components/brand';
+import { Glow } from '@/components/surface';
 import { Icon, type IconName } from '@/components/icon';
 import { Appear, AvatarStack, Button, IconBubble, T } from '@/components/ui';
 import { CATEGORIES, CATEGORY_ORDER, ratioBar, ratioTone } from '@/lib/categories';
@@ -19,11 +20,16 @@ export function OverviewTab() {
   const { trip } = t;
   const [open, setOpen] = useState<Category | null>(null);
   const { width } = useWindowDimensions();
+  const [boxW, setBoxW] = useState(0);
   // The top bar already shows the avatars on phones.
   const wide = width >= 900;
+  // Two columns when the page is wide enough: money on the left, categories on the right.
+  const twoCol = boxW >= 900;
   const spentText = formatMoney(t.spentTotal, trip.currency);
   // adjustsFontSizeToFit does nothing on web, so size the big number by hand.
-  const bigSize = width < 420 ? (spentText.length > 11 ? 23 : 27) : 30;
+  // Phones stack the hero, so the spent figure gets the full row to itself.
+  const narrow = width < 520;
+  const bigSize = narrow ? (spentText.length > 11 ? 34 : 40) : 44;
   const phase = tripPhase(trip.start_date, trip.end_date);
   const today = todayISO();
 
@@ -79,7 +85,7 @@ export function OverviewTab() {
   const people = t.members.map((m) => ({ id: m.user_id, name: m.profile?.display_name ?? '?' }));
 
   return (
-    <View style={{ gap: 16 }}>
+    <View style={{ gap: 18 }} onLayout={(e) => setBoxW(e.nativeEvent.layout.width)}>
       <Appear style={styles.head}>
         <View style={{ flex: 1, minWidth: 0 }}>
           <T variant="eyebrow">{eyebrow}</T>
@@ -97,246 +103,261 @@ export function OverviewTab() {
         ) : null}
       </Appear>
 
-      {/* Budget card */}
-      <Appear index={1}>
-        <View style={styles.navy}>
-          <View pointerEvents="none" style={styles.navySun} />
-          <PaperPlane size={20} color="#fff" delay={500} style={{ position: 'absolute', right: 70, top: 14 }} />
-          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', gap: 8 }}>
-            <View style={{ flexShrink: 1 }}>
-              <Text style={styles.navyLabel}>Đã chi thực tế</Text>
-              <Text style={[styles.navyBig, { fontSize: bigSize }]} numberOfLines={1} adjustsFontSizeToFit>
-                {spentText}
-              </Text>
-            </View>
-            <View style={{ alignItems: 'flex-end' }}>
-              <Text style={styles.navyLabel}>Ngân sách dự kiến</Text>
-              <Text style={styles.navyMid}>{budget ? formatMoney(budget, trip.currency) : 'Chưa đặt'}</Text>
-            </View>
-          </View>
-          {budget ? (
-            <>
-              <Bar
-                pct={ratio * 100}
-                color={ratio > 1 ? '#FF8A6E' : ratio > 0.85 ? '#FFC93C' : '#5BE3BC'}
-                track="rgba(255,255,255,0.22)"
-                height={10}
-              />
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
-                <Text style={styles.navySmall}>Đã dùng {Math.round(ratio * 100)}% ngân sách</Text>
-                <Text style={[styles.navySmall, { fontFamily: font.bold, color: remain < 0 ? '#FF9C85' : '#5BE3BC' }]}>
-                  {remain < 0 ? `Vượt ${formatMoneyShort(-remain)}` : `Còn ${formatMoneyShort(remain)}`}
-                </Text>
+      <View style={twoCol ? styles.cols : { gap: 16 }}>
+        <View style={twoCol ? { flex: 1.05, minWidth: 0, gap: 16 } : { gap: 16 }}>
+          {/* Budget card */}
+          <Appear index={1}>
+            <View style={[styles.navy, twoCol && { padding: 26, gap: 18 }]}>
+              <Glow />
+              <View pointerEvents="none" style={styles.navySun} />
+              <PaperPlane size={20} color="#fff" delay={500} style={{ position: 'absolute', right: 70, top: 14 }} />
+              <View
+                style={
+                  narrow
+                    ? { gap: 10 }
+                    : { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', gap: 8 }
+                }>
+                <View style={{ flexShrink: 1 }}>
+                  <Text style={styles.navyLabel}>Đã chi thực tế</Text>
+                  <Text style={[styles.navyBig, { fontSize: bigSize }]} numberOfLines={1} adjustsFontSizeToFit>
+                    {spentText}
+                  </Text>
+                </View>
+                <View
+                  style={
+                    narrow ? { flexDirection: 'row', alignItems: 'baseline', gap: 8 } : { alignItems: 'flex-end' }
+                  }>
+                  <Text style={styles.navyLabel}>Ngân sách dự kiến</Text>
+                  <Text style={styles.navyMid}>{budget ? formatMoney(budget, trip.currency) : 'Chưa đặt'}</Text>
+                </View>
               </View>
-            </>
-          ) : (
-            <View style={{ gap: 10 }}>
-              <Text style={styles.navySmall}>
-                {estTotal
-                  ? `Lịch trình đang ước tính ${formatMoney(estTotal, trip.currency)}. Đặt ngân sách theo hạng mục để theo dõi vượt chi.`
-                  : 'Đặt ngân sách theo hạng mục để biết khi nào sắp tiêu quá tay.'}
-              </Text>
-              {t.canEdit ? (
-                <Button
-                  title="Đặt ngân sách"
-                  icon="wallet"
-                  kind="light"
-                  size="sm"
-                  style={{ alignSelf: 'flex-start' }}
-                  onPress={() => t.openEditor({ kind: 'budget' })}
-                />
-              ) : null}
+              {budget ? (
+                <>
+                  <Bar
+                    pct={ratio * 100}
+                    color={ratio > 1 ? '#FF8A6E' : ratio > 0.85 ? '#FFC93C' : '#5BE3BC'}
+                    track="rgba(255,255,255,0.22)"
+                    height={10}
+                  />
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
+                    <Text style={styles.navySmall}>Đã dùng {Math.round(ratio * 100)}% ngân sách</Text>
+                    <Text
+                      style={[styles.navySmall, { fontFamily: font.bold, color: remain < 0 ? '#FF9C85' : '#5BE3BC' }]}>
+                      {remain < 0 ? `Vượt ${formatMoneyShort(-remain)}` : `Còn ${formatMoneyShort(remain)}`}
+                    </Text>
+                  </View>
+                </>
+              ) : (
+                <View style={{ gap: 10 }}>
+                  <Text style={styles.navySmall}>
+                    {estTotal
+                      ? `Lịch trình đang ước tính ${formatMoney(estTotal, trip.currency)}. Đặt ngân sách theo hạng mục để theo dõi vượt chi.`
+                      : 'Đặt ngân sách theo hạng mục để biết khi nào sắp tiêu quá tay.'}
+                  </Text>
+                  {t.canEdit ? (
+                    <Button
+                      title="Đặt ngân sách"
+                      icon="wallet"
+                      kind="light"
+                      size="sm"
+                      style={{ alignSelf: 'flex-start' }}
+                      onPress={() => t.openEditor({ kind: 'budget' })}
+                    />
+                  ) : null}
+                </View>
+              )}
             </View>
+          </Appear>
+
+          {/* Today / first day */}
+          {focusDay ? (
+            <Appear index={2}>
+              <PressCard onPress={() => t.showDay(focusDay)} style={styles.todayRow} label="Mở lịch ngày này">
+                <View style={[styles.dateBox, focusDay !== today && { backgroundColor: '#EEEBFF' }]}>
+                  <Text style={[styles.dateDow, focusDay !== today && { color: '#4326D9' }]}>{dow(focusDay)}</Text>
+                  <Text style={[styles.dateNum, focusDay !== today && { color: '#4326D9' }]}>
+                    {dayShort(focusDay).split('/')[0]}
+                  </Text>
+                </View>
+                <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                  <Text style={styles.rowTitle}>
+                    {focusDay === today ? 'Hôm nay' : 'Ngày đầu tiên'} · {focusActs.length} hoạt động
+                  </Text>
+                  <Text style={styles.rowSub} numberOfLines={1}>
+                    {nextAct
+                      ? `Tiếp theo ${nextAct.start_time!.slice(0, 5)} · ${nextAct.title}`
+                      : `Đã chi ${formatMoneyShort(focusSpent)} / dự kiến ${formatMoneyShort(focusEst)}`}
+                  </Text>
+                </View>
+                <Icon name="chevronRight" size={20} color={colors.muted} />
+              </PressCard>
+            </Appear>
+          ) : null}
+
+          {/* Insight */}
+          <Appear index={3}>
+            <View style={styles.insight}>
+              <Icon name="bulb" size={20} color="#8A4B00" />
+              <Text style={styles.insightText}>{insight}</Text>
+            </View>
+          </Appear>
+
+          {/* Quick links */}
+          <Appear index={4} style={styles.strip}>
+            <QuickTile
+              icon="calendar"
+              color="#C2391C"
+              bg="#FFF0EB"
+              value={`${t.activities.length}`}
+              label="hoạt động"
+              onPress={() => t.setTab('calendar')}
+            />
+            <QuickTile
+              icon="mapPin"
+              color="#0A7A5C"
+              bg="#DCF7EE"
+              value={`${visited}/${t.places.length}`}
+              label="đã đến"
+              onPress={() => t.setTab('map')}
+            />
+            <QuickTile
+              icon="split"
+              color="#5B3DF5"
+              bg="#EEEBFF"
+              value={`${t.expenses.length}`}
+              label="khoản chi"
+              onPress={() => t.setTab('split')}
+            />
+          </Appear>
+        </View>
+        <View style={twoCol ? [{ flex: 1, minWidth: 0, gap: 12 }, STICKY] : { gap: 12 }}>
+          {/* By category */}
+          <Appear index={5} style={styles.sectionHead}>
+            <T variant="h2">Theo hạng mục</T>
+            {t.canEdit ? (
+              <Pressable accessibilityRole="button" onPress={() => t.openEditor({ kind: 'budget' })} hitSlop={8}>
+                <Text style={{ fontFamily: font.bold, fontSize: 13, color: colors.blue }}>Sửa ngân sách</Text>
+              </Pressable>
+            ) : (
+              <T variant="small">Chạm để so sánh</T>
+            )}
+          </Appear>
+
+          {cats.length === 0 ? (
+            <Appear index={6}>
+              <View style={styles.emptyCats}>
+                <IconBubble name="wallet" />
+                <T variant="eyebrow" style={{ textAlign: 'center' }}>
+                  Chưa có ngân sách hay khoản chi nào. Thêm hoạt động có chi phí dự kiến, hoặc bấm + để ghi khoản chi.
+                </T>
+              </View>
+            </Appear>
+          ) : (
+            <Animated.View layout={LinearTransition} style={styles.catPanel}>
+              {cats.map((c, i) => {
+                const info = CATEGORIES[c.k];
+                const isOpen = open === c.k;
+                const delta = c.linkedAct - c.linkedEst;
+                return (
+                  <Appear key={c.k} index={6 + i}>
+                    <View style={[styles.catRow, i > 0 && styles.catDivider, isOpen && { backgroundColor: '#FFFBF4' }]}>
+                      {/* Only the header toggles: the open part holds its own buttons. */}
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={info.name}
+                        accessibilityState={{ expanded: isOpen }}
+                        onPress={() => setOpen(isOpen ? null : c.k)}
+                        style={({ pressed }) => [{ gap: 10 }, pressed && { opacity: 0.85 }]}>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                          <CatBubble cat={c.k} />
+                          <View style={{ flex: 1, minWidth: 0 }}>
+                            <Text style={styles.rowTitle}>{info.name}</Text>
+                            <Text style={styles.rowSub}>
+                              {formatMoney(c.spent)} / {c.plan ? formatMoney(c.plan) : 'chưa đặt'}
+                              {!t.budgetByCategory[c.k] && t.estByCategory[c.k] ? ' (theo lịch)' : ''}
+                            </Text>
+                          </View>
+                          {c.plan ? (
+                            <Text style={{ fontFamily: font.extrabold, fontSize: 14, color: ratioTone(c.r) }}>
+                              {Math.round(c.r * 100)}%
+                            </Text>
+                          ) : (
+                            <View style={styles.noBudget}>
+                              <Text style={styles.noBudgetText}>Ngoài ngân sách</Text>
+                            </View>
+                          )}
+                        </View>
+                        <Bar
+                          pct={c.plan ? c.r * 100 : 100}
+                          color={c.plan ? ratioBar(c.r, info.color) : '#D6D3E6'}
+                          delay={120 + i * 60}
+                        />
+                      </Pressable>
+                      {isOpen ? (
+                        <Animated.View entering={FadeInDown.duration(260)} style={styles.catOpen}>
+                          <View style={{ flexDirection: 'row', gap: 8 }}>
+                            <View style={styles.cmpBox}>
+                              <Text style={styles.cmpLabel}>Dự kiến (các mục đã chi)</Text>
+                              <Text style={styles.cmpValue}>{formatMoney(c.linkedEst)}</Text>
+                            </View>
+                            <View style={styles.cmpBox}>
+                              <Text style={styles.cmpLabel}>Thực tế</Text>
+                              <Text style={styles.cmpValue}>{formatMoney(c.linkedAct)}</Text>
+                            </View>
+                          </View>
+                          {c.linkedEst || c.linkedAct ? (
+                            <Text
+                              style={{
+                                fontFamily: font.bold,
+                                fontSize: 13,
+                                color: delta > 0 ? colors.red : colors.green,
+                              }}>
+                              {delta > 0
+                                ? `Vượt dự kiến ${formatMoney(delta)} (${Math.round((delta / (c.linkedEst || 1)) * 100)}%)`
+                                : delta < 0
+                                  ? `Tiết kiệm ${formatMoney(-delta)} so với dự kiến`
+                                  : 'Đúng như dự kiến'}
+                            </Text>
+                          ) : null}
+                          {c.exps.slice(0, 5).map((e) => {
+                            const est = e.activity_id
+                              ? t.activities.find((a) => a.id === e.activity_id)?.est_cost
+                              : undefined;
+                            return (
+                              <Pressable
+                                key={e.id}
+                                accessibilityRole="button"
+                                onPress={() => t.openEditor({ kind: 'expense', expense: e })}
+                                style={styles.cmpRow}>
+                                <Text style={styles.cmpRowTitle} numberOfLines={1}>
+                                  {e.title}
+                                </Text>
+                                <Text style={styles.cmpRowAmt}>
+                                  {est != null ? `${formatMoneyShort(est)} → ` : ''}
+                                  <Text
+                                    style={{
+                                      fontFamily: font.bold,
+                                      color: est != null && e.amount > est ? colors.red : colors.green,
+                                    }}>
+                                    {formatMoneyShort(e.amount)}
+                                  </Text>
+                                </Text>
+                              </Pressable>
+                            );
+                          })}
+                          {c.exps.length === 0 ? (
+                            <Text style={styles.rowSub}>Chưa có khoản chi nào trong hạng mục này.</Text>
+                          ) : null}
+                        </Animated.View>
+                      ) : null}
+                    </View>
+                  </Appear>
+                );
+              })}
+            </Animated.View>
           )}
         </View>
-      </Appear>
-
-      {/* Today / first day */}
-      {focusDay ? (
-        <Appear index={2}>
-          <PressCard onPress={() => t.showDay(focusDay)} style={styles.todayRow} label="Mở lịch ngày này">
-            <View style={[styles.dateBox, focusDay !== today && { backgroundColor: '#EEEBFF' }]}>
-              <Text style={[styles.dateDow, focusDay !== today && { color: '#4326D9' }]}>{dow(focusDay)}</Text>
-              <Text style={[styles.dateNum, focusDay !== today && { color: '#4326D9' }]}>
-                {dayShort(focusDay).split('/')[0]}
-              </Text>
-            </View>
-            <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-              <Text style={styles.rowTitle}>
-                {focusDay === today ? 'Hôm nay' : 'Ngày đầu tiên'} · {focusActs.length} hoạt động
-              </Text>
-              <Text style={styles.rowSub} numberOfLines={1}>
-                {nextAct
-                  ? `Tiếp theo ${nextAct.start_time!.slice(0, 5)} · ${nextAct.title}`
-                  : `Đã chi ${formatMoneyShort(focusSpent)} / dự kiến ${formatMoneyShort(focusEst)}`}
-              </Text>
-            </View>
-            <Icon name="chevronRight" size={20} color={colors.muted} />
-          </PressCard>
-        </Appear>
-      ) : null}
-
-      {/* Insight */}
-      <Appear index={3}>
-        <View style={styles.insight}>
-          <Icon name="bulb" size={20} color="#8A4B00" />
-          <Text style={styles.insightText}>{insight}</Text>
-        </View>
-      </Appear>
-
-      {/* Quick links */}
-      <Appear index={4} style={{ flexDirection: 'row', gap: 10 }}>
-        <QuickTile
-          icon="calendar"
-          color="#C2391C"
-          bg="#FFF0EB"
-          value={`${t.activities.length}`}
-          label="hoạt động"
-          onPress={() => t.setTab('calendar')}
-        />
-        <QuickTile
-          icon="mapPin"
-          color="#0A7A5C"
-          bg="#DCF7EE"
-          value={`${visited}/${t.places.length}`}
-          label="đã đến"
-          onPress={() => t.setTab('map')}
-        />
-        <QuickTile
-          icon="split"
-          color="#5B3DF5"
-          bg="#EEEBFF"
-          value={`${t.expenses.length}`}
-          label="khoản chi"
-          onPress={() => t.setTab('split')}
-        />
-      </Appear>
-
-      {/* By category */}
-      <Appear index={5} style={styles.sectionHead}>
-        <T variant="h2">Theo hạng mục</T>
-        {t.canEdit ? (
-          <Pressable accessibilityRole="button" onPress={() => t.openEditor({ kind: 'budget' })} hitSlop={8}>
-            <Text style={{ fontFamily: font.bold, fontSize: 13, color: colors.blue }}>Sửa ngân sách</Text>
-          </Pressable>
-        ) : (
-          <T variant="small">Chạm để so sánh</T>
-        )}
-      </Appear>
-
-      {cats.length === 0 ? (
-        <Appear index={6}>
-          <View style={styles.emptyCats}>
-            <IconBubble name="wallet" />
-            <T variant="eyebrow" style={{ textAlign: 'center' }}>
-              Chưa có ngân sách hay khoản chi nào. Thêm hoạt động có chi phí dự kiến, hoặc bấm + để ghi khoản chi.
-            </T>
-          </View>
-        </Appear>
-      ) : (
-        <Animated.View layout={LinearTransition} style={{ gap: 10 }}>
-          {cats.map((c, i) => {
-            const info = CATEGORIES[c.k];
-            const isOpen = open === c.k;
-            const delta = c.linkedAct - c.linkedEst;
-            return (
-              <Appear key={c.k} index={6 + i}>
-                <PressCard style={{ gap: 10 }}>
-                  {/* Only the header toggles: the open part holds its own buttons. */}
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={info.name}
-                    accessibilityState={{ expanded: isOpen }}
-                    onPress={() => setOpen(isOpen ? null : c.k)}
-                    style={({ pressed }) => [{ gap: 10 }, pressed && { opacity: 0.85 }]}>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                      <CatBubble cat={c.k} />
-                      <View style={{ flex: 1, minWidth: 0 }}>
-                        <Text style={styles.rowTitle}>{info.name}</Text>
-                        <Text style={styles.rowSub}>
-                          {formatMoney(c.spent)} / {c.plan ? formatMoney(c.plan) : 'chưa đặt'}
-                          {!t.budgetByCategory[c.k] && t.estByCategory[c.k] ? ' (theo lịch)' : ''}
-                        </Text>
-                      </View>
-                      {c.plan ? (
-                        <Text style={{ fontFamily: font.extrabold, fontSize: 14, color: ratioTone(c.r) }}>
-                          {Math.round(c.r * 100)}%
-                        </Text>
-                      ) : (
-                        <View style={styles.noBudget}>
-                          <Text style={styles.noBudgetText}>Ngoài ngân sách</Text>
-                        </View>
-                      )}
-                    </View>
-                    <Bar
-                      pct={c.plan ? c.r * 100 : 100}
-                      color={c.plan ? ratioBar(c.r, info.color) : '#D6D3E6'}
-                      delay={120 + i * 60}
-                    />
-                  </Pressable>
-                  {isOpen ? (
-                    <Animated.View entering={FadeInDown.duration(260)} style={styles.catOpen}>
-                      <View style={{ flexDirection: 'row', gap: 8 }}>
-                        <View style={styles.cmpBox}>
-                          <Text style={styles.cmpLabel}>Dự kiến (các mục đã chi)</Text>
-                          <Text style={styles.cmpValue}>{formatMoney(c.linkedEst)}</Text>
-                        </View>
-                        <View style={styles.cmpBox}>
-                          <Text style={styles.cmpLabel}>Thực tế</Text>
-                          <Text style={styles.cmpValue}>{formatMoney(c.linkedAct)}</Text>
-                        </View>
-                      </View>
-                      {c.linkedEst || c.linkedAct ? (
-                        <Text
-                          style={{
-                            fontFamily: font.bold,
-                            fontSize: 13,
-                            color: delta > 0 ? colors.red : colors.green,
-                          }}>
-                          {delta > 0
-                            ? `Vượt dự kiến ${formatMoney(delta)} (${Math.round((delta / (c.linkedEst || 1)) * 100)}%)`
-                            : delta < 0
-                              ? `Tiết kiệm ${formatMoney(-delta)} so với dự kiến`
-                              : 'Đúng như dự kiến'}
-                        </Text>
-                      ) : null}
-                      {c.exps.slice(0, 5).map((e) => {
-                        const est = e.activity_id
-                          ? t.activities.find((a) => a.id === e.activity_id)?.est_cost
-                          : undefined;
-                        return (
-                          <Pressable
-                            key={e.id}
-                            accessibilityRole="button"
-                            onPress={() => t.openEditor({ kind: 'expense', expense: e })}
-                            style={styles.cmpRow}>
-                            <Text style={styles.cmpRowTitle} numberOfLines={1}>
-                              {e.title}
-                            </Text>
-                            <Text style={styles.cmpRowAmt}>
-                              {est != null ? `${formatMoneyShort(est)} → ` : ''}
-                              <Text
-                                style={{
-                                  fontFamily: font.bold,
-                                  color: est != null && e.amount > est ? colors.red : colors.green,
-                                }}>
-                                {formatMoneyShort(e.amount)}
-                              </Text>
-                            </Text>
-                          </Pressable>
-                        );
-                      })}
-                      {c.exps.length === 0 ? (
-                        <Text style={styles.rowSub}>Chưa có khoản chi nào trong hạng mục này.</Text>
-                      ) : null}
-                    </Animated.View>
-                  ) : null}
-                </PressCard>
-              </Appear>
-            );
-          })}
-        </Animated.View>
-      )}
+      </View>
       <Animated.View entering={FadeIn.delay(600)} style={{ height: 4 }} />
     </View>
   );
@@ -357,14 +378,26 @@ function QuickTile({
   label: string;
   onPress: () => void;
 }) {
+  // Three tiles side by side leave no room for labels on a phone: stack icon over text there.
+  const stacked = useWindowDimensions().width < 520;
   return (
-    <PressCard onPress={onPress} style={{ flex: 1, gap: 8, padding: 12 }} label={`${value} ${label}`}>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${value} ${label}`}
+      onPress={onPress}
+      style={({ hovered, pressed }) => [
+        styles.stripItem,
+        stacked && { flexDirection: 'column', alignItems: 'flex-start', gap: 8 },
+        (hovered || pressed) && { backgroundColor: bg },
+      ]}>
       <IconBubble name={icon} color={color} bg={bg} size={34} />
-      <View>
-        <Text style={{ fontFamily: font.extrabold, fontSize: 18, color: colors.ink }}>{value}</Text>
-        <Text style={{ fontFamily: font.medium, fontSize: 12, color: colors.muted }}>{label}</Text>
+      <View style={{ minWidth: 0, flexShrink: 1 }}>
+        <Text style={{ fontFamily: font.display, fontSize: 22, letterSpacing: -0.4, color: colors.ink }}>{value}</Text>
+        <Text style={{ fontFamily: font.medium, fontSize: 12, color: colors.muted }} numberOfLines={1}>
+          {label}
+        </Text>
       </View>
-    </PressCard>
+    </Pressable>
   );
 }
 
@@ -401,8 +434,31 @@ function buildInsight(
   return `Mọi khoản đều trong dự kiến${saved ? `, cả nhóm tiết kiệm được ${formatMoneyShort(saved)}` : ''}.${avg}`;
 }
 
+/** Keeps the category list in view while the left column scrolls (web only). */
+const STICKY = (Platform.OS === 'web' ? { position: 'sticky', top: 16 } : {}) as unknown as ViewStyle;
+
 const styles = StyleSheet.create({
-  noBudget: { backgroundColor: '#ECEAF5', borderRadius: 99, paddingHorizontal: 8 },
+  cols: { flexDirection: 'row', gap: 24, alignItems: 'flex-start' },
+  strip: {
+    flexDirection: 'row',
+    backgroundColor: '#fff',
+    borderRadius: 22,
+    padding: 6,
+    gap: 4,
+    ...shadow.card,
+  },
+  stripItem: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    padding: 10,
+    borderRadius: 16,
+  },
+  catPanel: { backgroundColor: '#fff', borderRadius: 24, overflow: 'hidden', ...shadow.card },
+  catRow: { paddingHorizontal: 16, paddingVertical: 14, gap: 10 },
+  catDivider: { borderTopWidth: 1, borderTopColor: colors.line },
+  noBudget: { backgroundColor: '#EFE7DB', borderRadius: 99, paddingHorizontal: 8 },
   noBudgetText: { fontFamily: font.bold, fontSize: 11, lineHeight: 18, color: '#5C5A78' },
   head: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   navy: {
@@ -424,7 +480,7 @@ const styles = StyleSheet.create({
     opacity: 0.28,
   },
   navyLabel: { fontFamily: font.medium, fontSize: 12, color: palette.purpleMist },
-  navyBig: { fontFamily: font.extrabold, fontSize: 30, letterSpacing: -0.6, color: '#fff' },
+  navyBig: { fontFamily: font.display, fontSize: 30, letterSpacing: -0.6, color: '#fff' },
   navyMid: { fontFamily: font.bold, fontSize: 16, color: '#fff' },
   navySmall: { fontFamily: font.medium, fontSize: 13, color: '#E4DEFF', lineHeight: 19 },
   todayRow: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: radius.lg },

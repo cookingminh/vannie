@@ -299,7 +299,7 @@ function TopNav() {
 
 const styles = StyleSheet.create({
   static: { width: '100%', maxWidth: 760, alignSelf: 'center', padding: 20, gap: 16 },
-  container: { width: '100%', maxWidth: 860, alignSelf: 'center', paddingHorizontal: 20 },
+  container: { width: '100%', maxWidth: 1180, alignSelf: 'center', paddingHorizontal: 24 },
   groupBtn: { backgroundColor: '#fff', borderRadius: 99, paddingVertical: 5, paddingHorizontal: 8, ...shadow.card },
   nav: {
     position: 'absolute',
@@ -308,7 +308,7 @@ const styles = StyleSheet.create({
     bottom: 0,
     backgroundColor: '#fff',
     borderTopWidth: 1,
-    borderTopColor: '#ECEAF5',
+    borderTopColor: '#EFE7DB',
     flexDirection: 'row',
     alignItems: 'flex-start',
     paddingTop: 8,

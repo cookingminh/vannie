@@ -264,7 +264,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     ...shadow.raised,
   },
-  coverTitle: { fontFamily: font.extrabold, fontSize: 26, lineHeight: 32, color: '#fff', letterSpacing: -0.5 },
+  coverTitle: { fontFamily: font.display, fontSize: 26, lineHeight: 32, color: '#fff', letterSpacing: -0.5 },
   coverSub: { fontFamily: font.medium, fontSize: 13, color: 'rgba(255,255,255,0.88)' },
   swatch: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   swatchOn: { boxShadow: `0 0 0 3px #fff, 0 0 0 5px ${colors.ink}` },

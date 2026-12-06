@@ -731,7 +731,7 @@ function BudgetSheet({ visible }: { visible: boolean }) {
       footer={<Button title="Lưu ngân sách" icon="check" onPress={save} loading={saving} />}>
       <View style={styles.totalBox}>
         <Text style={{ fontFamily: font.medium, fontSize: 12, color: colors.mutedOnDark }}>Tổng ngân sách</Text>
-        <Text style={{ fontFamily: font.extrabold, fontSize: 26, color: '#fff' }}>{formatMoney(total)}</Text>
+        <Text style={{ fontFamily: font.display, fontSize: 26, color: '#fff' }}>{formatMoney(total)}</Text>
         {t.members.length > 1 ? (
           <Text style={{ fontFamily: font.medium, fontSize: 12, color: colors.mutedOnDark }}>
             khoảng {formatMoneyShort(Math.round(total / t.members.length))} mỗi người
@@ -788,7 +788,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
     borderWidth: 1.5,
-    borderColor: '#DCD9EA',
+    borderColor: '#E3D9CB',
     borderRadius: 12,
     minHeight: 42,
     paddingHorizontal: 12,
@@ -799,7 +799,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     borderWidth: 1.5,
-    borderColor: '#DCD9EA',
+    borderColor: '#E3D9CB',
     borderRadius: radius.sm,
     paddingHorizontal: 12,
     backgroundColor: '#fff',
@@ -825,7 +825,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     padding: 12,
   },
-  amount: { textAlign: 'center', fontFamily: font.extrabold, fontSize: 38, letterSpacing: -0.8 },
+  amount: { textAlign: 'center', fontFamily: font.display, fontSize: 38, letterSpacing: -0.8 },
   linkChip: {
     flexDirection: 'row',
     alignItems: 'center',

@@ -17,6 +17,7 @@ import Animated, {
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 
+import { Glow } from '@/components/surface';
 import { Logo, motifFor, PaperPlane, TripMotif } from '@/components/brand';
 import { useFeedback } from '@/components/feedback';
 import { Icon } from '@/components/icon';
@@ -480,6 +481,7 @@ function Featured({
 
   return (
     <View style={[styles.featured, wide && styles.featuredWide]}>
+      <Glow strength={0.4} />
       <Floaty size={wide ? 240 : 140} color={palette.sun} style={{ right: wide ? -50 : -30, top: wide ? -60 : -30 }} />
       <Floaty
         size={wide ? 48 : 34}
@@ -591,7 +593,7 @@ function LiveCard({ trip, sum }: { trip: TripWithMembers; sum?: { spent: number;
         <LiveDot />
         <Text style={{ fontFamily: font.extrabold, fontSize: 13, color: '#0A5E47' }}>ĐANG ĐI</Text>
       </View>
-      <Text style={{ fontFamily: font.extrabold, fontSize: 20, color: colors.ink }} numberOfLines={1}>
+      <Text style={{ fontFamily: font.display, fontSize: 20, color: colors.ink }} numberOfLines={1}>
         {trip.name}
       </Text>
       <Text style={styles.muted}>
@@ -860,7 +862,7 @@ const styles = StyleSheet.create({
   },
   meBox: { borderRadius: 14, overflow: 'hidden' },
   helloRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 6 },
-  hello: { fontFamily: font.extrabold, fontSize: 28, lineHeight: 34, letterSpacing: -0.5, color: colors.ink },
+  hello: { fontFamily: font.display, fontSize: 28, lineHeight: 34, letterSpacing: -0.5, color: colors.ink },
   topRow: { gap: 18 },
 
   featured: {
@@ -883,7 +885,7 @@ const styles = StyleSheet.create({
   },
   pillText: { fontFamily: font.extrabold, fontSize: 11, letterSpacing: 0.7, color: palette.purpleDark },
   featTitle: {
-    fontFamily: font.extrabold,
+    fontFamily: font.display,
     fontSize: 25,
     lineHeight: 30,
     letterSpacing: -0.5,
@@ -901,7 +903,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   countNum: {
-    fontFamily: font.extrabold,
+    fontFamily: font.display,
     fontSize: 24,
     lineHeight: 28,
     color: '#fff',
@@ -941,7 +943,7 @@ const styles = StyleSheet.create({
   inviteSub: { fontFamily: font.medium, fontSize: 12, color: palette.sunDark, marginTop: 2 },
 
   listHead: { gap: 12, justifyContent: 'space-between' },
-  h2: { fontFamily: font.extrabold, fontSize: 19, color: colors.ink },
+  h2: { fontFamily: font.display, fontSize: 19, color: colors.ink },
   muted: { fontFamily: font.medium, fontSize: 13, color: colors.muted },
   tabs: { flexDirection: 'row', gap: 6, backgroundColor: colors.line, borderRadius: 16, padding: 4 },
   tab: {

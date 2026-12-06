@@ -12,7 +12,7 @@ import type { Category } from '@/lib/types';
 export function Bar({
   pct,
   color,
-  track = '#ECEAF5',
+  track = '#EFE7DB',
   height = 8,
   delay = 0,
 }: {
@@ -72,7 +72,7 @@ export function CatChip({
       onPress={onPress}
       style={[
         tile ? styles.catTile : styles.catPill,
-        { borderColor: on ? c.color : '#DCD9EA', backgroundColor: on ? c.bg : '#fff' },
+        { borderColor: on ? c.color : '#E3D9CB', backgroundColor: on ? c.bg : '#fff' },
       ]}>
       <Icon name={c.icon} size={tile ? 20 : 15} color={c.color} strokeWidth={2.2} />
       <Text style={styles.catText}>{c.name}</Text>
@@ -181,7 +181,12 @@ export function PressCard({
       accessibilityLabel={label}
       disabled={!onPress}
       onPress={onPress}
-      style={({ pressed }) => [styles.pressCard, pressed && { transform: [{ scale: 0.985 }], opacity: 0.92 }, style]}>
+      style={({ pressed, hovered }) => [
+        styles.pressCard,
+        hovered && onPress && !pressed ? { ...shadow.hover, transform: [{ translateY: -2 }] } : null,
+        pressed && { transform: [{ scale: 0.985 }], opacity: 0.92 },
+        style,
+      ]}>
       {children}
     </Pressable>
   );
@@ -201,7 +206,7 @@ export function DashedButton({
     <Pressable
       accessibilityRole="button"
       onPress={onPress}
-      style={({ pressed }) => [styles.dashed, pressed && { backgroundColor: '#ECEAF5' }]}>
+      style={({ pressed }) => [styles.dashed, pressed && { backgroundColor: '#EFE7DB' }]}>
       <Icon name={icon} size={18} color={colors.ink} strokeWidth={2.4} />
       <Text style={{ fontFamily: font.bold, fontSize: 14, color: colors.ink }}>{title}</Text>
     </Pressable>
@@ -235,9 +240,15 @@ const styles = StyleSheet.create({
   stat: { flex: 1, backgroundColor: colors.bg, borderRadius: 12, paddingVertical: 8, paddingHorizontal: 10, gap: 1 },
   statLabel: { fontFamily: font.semibold, fontSize: 11, color: colors.muted },
   statValue: { fontFamily: font.extrabold, fontSize: 14, color: colors.ink },
-  h1: { fontFamily: font.extrabold, fontSize: 26, letterSpacing: -0.5, lineHeight: 32, color: colors.ink },
+  h1: { fontFamily: font.display, fontSize: 32, letterSpacing: -1, lineHeight: 38, color: colors.ink },
   sub: { fontFamily: font.medium, fontSize: 13, color: colors.muted, marginTop: 2 },
-  pressCard: { backgroundColor: '#fff', borderRadius: 18, padding: 14, ...shadow.card },
+  pressCard: {
+    backgroundColor: '#fff',
+    borderRadius: 20,
+    padding: 16,
+    ...shadow.card,
+    transitionDuration: '180ms',
+  } as object,
   dashed: {
     borderWidth: 1.5,
     borderStyle: 'dashed',

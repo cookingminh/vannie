@@ -413,7 +413,7 @@ const styles = StyleSheet.create({
   container: { width: '100%', maxWidth: 760, alignSelf: 'center', paddingHorizontal: 20, paddingTop: 4, gap: 16 },
   containerStatic: { width: '100%', maxWidth: 760, alignSelf: 'center', padding: 20, gap: 16 },
   hero: { borderRadius: radius.xl, padding: 20, gap: 20, overflow: 'hidden', ...shadow.raised },
-  heroTitle: { fontFamily: font.extrabold, fontSize: 30, lineHeight: 36, color: '#fff', letterSpacing: -0.7 },
+  heroTitle: { fontFamily: font.display, fontSize: 30, lineHeight: 36, color: '#fff', letterSpacing: -0.7 },
   heroMeta: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   heroSub: { fontFamily: font.semibold, fontSize: 14, color: 'rgba(255,255,255,0.92)' },
   statRow: {
@@ -475,5 +475,5 @@ const styles = StyleSheet.create({
     gap: 6,
     overflow: 'hidden',
   },
-  codeText: { fontFamily: font.extrabold, fontSize: 36, letterSpacing: 6, color: '#fff' },
+  codeText: { fontFamily: font.display, fontSize: 36, letterSpacing: 6, color: '#fff' },
 });

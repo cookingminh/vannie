@@ -14,7 +14,7 @@ export function TimeField({ label, value, onChange }: Props) {
       <View
         style={{
           borderWidth: 1.5,
-          borderColor: focused ? colors.blue : '#DCD9EA',
+          borderColor: focused ? colors.blue : '#E3D9CB',
           borderRadius: radius.sm,
           backgroundColor: '#fff',
           paddingHorizontal: 10,

@@ -149,7 +149,7 @@ const styles = StyleSheet.create({
     gap: 14,
     ...shadow.raised,
   },
-  dialogTitle: { fontFamily: font.extrabold, fontSize: 19, color: colors.ink },
+  dialogTitle: { fontFamily: font.display, fontSize: 19, color: colors.ink },
   dialogBody: { fontFamily: font.regular, fontSize: 14, lineHeight: 21, color: colors.muted },
   dialogActions: { flexDirection: 'row', gap: 10, marginTop: 4 },
 });

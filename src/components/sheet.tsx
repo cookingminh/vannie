@@ -81,7 +81,7 @@ const styles = StyleSheet.create({
   },
   centered: { width: '100%', maxWidth: 520, borderRadius: radius.xl, padding: 24 },
   footer: { borderTopWidth: 1, borderTopColor: colors.line, paddingTop: 12, gap: 8 },
-  grabber: { alignSelf: 'center', width: 40, height: 5, borderRadius: 99, backgroundColor: '#DCD9EA', marginBottom: 4 },
+  grabber: { alignSelf: 'center', width: 40, height: 5, borderRadius: 99, backgroundColor: '#E3D9CB', marginBottom: 4 },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  title: { fontFamily: font.extrabold, fontSize: 20, color: colors.ink },
+  title: { fontFamily: font.display, fontSize: 20, color: colors.ink },
 });

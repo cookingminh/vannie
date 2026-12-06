@@ -95,7 +95,7 @@ scripts/smoke-test.mjs   RLS checks against local Supabase
 scripts/seed-photos.mjs  uploads generated demo photos (local only)
 ```
 
-Look and feel follow the approved mockup's "Hè rực rỡ" palette (`src/lib/theme.ts`): purple `#5B3DF5` as the main colour, coral `#FF6B4A` for the tilted + button and overspend, sun `#FFC93C` for upcoming trips and invites, mint `#22C79A` for ongoing trips and savings, sky `#3BA8FF` for transport, ink `#1C1838` text on `#F7F6FC`. Body text is Be Vietnam Pro; the `vannie` wordmark is Sacramento with a coral underline (`src/components/brand.tsx`, which also has the paper-plane decoration and trip cover art).
+Look and feel follow the approved mockup's "Hè rực rỡ" palette (`src/lib/theme.ts`): purple `#5B3DF5` as the main colour, coral `#FF6B4A` for the tilted + button and overspend, sun `#FFC93C` for upcoming trips and invites, mint `#22C79A` for ongoing trips and savings, sky `#3BA8FF` for transport, ink `#1C1838` text on a warm paper `#FBF5EC`, with every grey tinted the same sand hue and shadows tinted brown instead of black. Headlines and big numbers use Bricolage Grotesque, body text is Be Vietnam Pro; the `vannie` wordmark is Sacramento with a coral underline (`src/components/brand.tsx`, which also has the paper-plane decoration and trip cover art). On web, `src/components/surface.tsx` adds a faint paper grain, a coral focus ring and tabular numbers; its `Glow` puts soft sun and coral light into the coloured hero cards. Buttons and cards lift on hover. Wide screens get two columns on the overview and split tabs.
 
 ## Data model
 

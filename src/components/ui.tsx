@@ -159,7 +159,7 @@ export function Badge({
   icon?: IconName;
 }) {
   const map = {
-    neutral: ['#ECEAF5', colors.inkSoft],
+    neutral: ['#EFE7DB', colors.inkSoft],
     blue: ['#EEEBFF', '#4326D9'],
     green: ['#DCF7EE', '#0A5E47'],
     amber: [colors.amberBg, '#7A5200'],
@@ -207,6 +207,18 @@ const textColor = {
   coral: colors.ink,
 };
 
+// Hover: a step darker (filled) or a warm tint (light), plus a lift.
+const lift = { transform: [{ translateY: -1 }] } as const;
+const BTN_HOVER: Partial<Record<string, object>> = {
+  primary: { backgroundColor: '#4A2EE0', boxShadow: '0 10px 20px -8px rgba(91,61,245,0.6)', ...lift },
+  dark: { backgroundColor: '#2C2752', boxShadow: '0 10px 20px -8px rgba(28,24,56,0.5)', ...lift },
+  coral: { backgroundColor: '#FF5A36', boxShadow: '0 10px 20px -8px rgba(255,107,74,0.65)', ...lift },
+  secondary: { backgroundColor: '#FFF8EF', borderColor: '#D9CBB6', ...lift },
+  light: { backgroundColor: '#FFF8EF', ...lift },
+  ghost: { backgroundColor: 'rgba(91,61,245,0.06)' },
+  danger: { backgroundColor: '#FFF3EF' },
+};
+
 export function Button({
   title,
   kind = 'primary',
@@ -238,7 +250,12 @@ export function Button({
           scale.set(withSpring(1, { damping: 14, stiffness: 300 }));
           onPressOut?.(e);
         }}
-        style={[styles.btn, size === 'sm' && styles.btnSm, styles[`btn_${kind}`]]}
+        style={({ hovered }) => [
+          styles.btn,
+          size === 'sm' && styles.btnSm,
+          styles[`btn_${kind}`],
+          hovered && !isDisabled && (BTN_HOVER[kind] ?? null),
+        ]}
         {...rest}>
         {loading ? (
           <ActivityIndicator color={fg} />
@@ -490,7 +507,7 @@ export function AvatarStack({
             width: size,
             height: size,
             borderRadius: size / 2,
-            backgroundColor: '#ECEAF5',
+            backgroundColor: '#EFE7DB',
             borderWidth: 2,
             borderColor: ring,
             alignItems: 'center',
@@ -583,9 +600,9 @@ const styles = StyleSheet.create({
     paddingTop: 12,
     paddingBottom: 12,
   },
-  display: { fontFamily: font.extrabold, fontSize: 34, letterSpacing: -0.8, lineHeight: 40, color: colors.ink },
-  h1: { fontFamily: font.extrabold, fontSize: 26, letterSpacing: -0.5, lineHeight: 32, color: colors.ink },
-  h2: { fontFamily: font.extrabold, fontSize: 17, color: colors.ink },
+  display: { fontFamily: font.display, fontSize: 34, letterSpacing: -0.8, lineHeight: 40, color: colors.ink },
+  h1: { fontFamily: font.display, fontSize: 32, letterSpacing: -1, lineHeight: 38, color: colors.ink },
+  h2: { fontFamily: font.display, fontSize: 20, letterSpacing: -0.4, color: colors.ink },
   h3: { fontFamily: font.bold, fontSize: 16, color: colors.ink },
   body: { fontFamily: font.regular, fontSize: 15, color: colors.ink },
   label: { fontFamily: font.bold, fontSize: 13, color: colors.ink },
@@ -611,7 +628,7 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: colors.ink,
   },
-  segment: { flexDirection: 'row', backgroundColor: '#ECEAF5', borderRadius: 12, padding: 3, gap: 3 },
+  segment: { flexDirection: 'row', backgroundColor: '#EFE7DB', borderRadius: 12, padding: 3, gap: 3 },
   segmentItem: {
     flexGrow: 1,
     flexBasis: 'auto',

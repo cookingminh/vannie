@@ -10,6 +10,7 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 
+import { Glow } from '@/components/surface';
 import { PaperPlane } from '@/components/brand';
 import { Icon } from '@/components/icon';
 import { CATEGORIES } from '@/lib/categories';
@@ -160,6 +161,7 @@ function RouteStrip({ days, today, onPick }: { days: string[]; today: string; on
         : 'Chuyến đi đã kết thúc';
   return (
     <View style={styles.strip}>
+      <Glow />
       <View style={styles.stripSun} />
       <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
         <View style={{ gap: 2, flexShrink: 1 }}>
@@ -715,7 +717,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   dayNumSmall: { fontFamily: font.bold, fontSize: 10, color: colors.muted, marginBottom: -2 },
-  dayNumBig: { fontFamily: font.extrabold, fontSize: 22, color: colors.ink },
+  dayNumBig: { fontFamily: font.display, fontSize: 22, color: colors.ink },
   dayDate: { fontFamily: font.extrabold, fontSize: 15, color: colors.ink },
   dayMeta: { fontFamily: font.medium, fontSize: 12, color: colors.muted },
   dayHighlights: { flex: 1, fontFamily: font.semibold, fontSize: 12, color: colors.inkSoft, lineHeight: 17 },

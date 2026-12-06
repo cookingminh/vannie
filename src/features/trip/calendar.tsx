@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import Animated, { FadeIn, FadeInDown, ZoomIn } from 'react-native-reanimated';
 
+import { Glow } from '@/components/surface';
 import { PaperPlane } from '@/components/brand';
 import { Icon, type IconName } from '@/components/icon';
 import { SuitcaseArt } from '@/components/illustrations';
@@ -229,7 +230,7 @@ function CategoryMix({ by, height = 8 }: { by: Partial<Record<Category, number>>
         height,
         borderRadius: height,
         overflow: 'hidden',
-        backgroundColor: '#ECEAF5',
+        backgroundColor: '#EFE7DB',
         gap: total ? 2 : 0,
       }}>
       {total
@@ -392,6 +393,7 @@ function DayHero({
   const when = day === today ? 'Hôm nay' : day < today ? 'Đã đi' : 'Sắp tới';
   return (
     <View style={styles.hero}>
+      <Glow />
       <View style={styles.heroSun} />
       <View style={styles.heroDot} />
       {wide ? (
@@ -1751,7 +1753,7 @@ const styles = StyleSheet.create({
   },
   logRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6, borderRadius: 12 },
   logTime: { fontFamily: font.extrabold, fontSize: 12, color: colors.inkSoft },
-  logRail: { position: 'absolute', top: 20, bottom: -18, width: 2, backgroundColor: '#ECEAF5' },
+  logRail: { position: 'absolute', top: 20, bottom: -18, width: 2, backgroundColor: '#EFE7DB' },
   logTitle: { fontFamily: font.bold, fontSize: 13, color: colors.ink },
   logSub: { fontFamily: font.medium, fontSize: 11, color: colors.muted },
   logMoney: { fontFamily: font.extrabold, fontSize: 13, color: colors.ink },
@@ -1773,8 +1775,8 @@ const styles = StyleSheet.create({
   wkFocusDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: palette.purple },
   wkFocusText: { flex: 1, fontFamily: font.bold, fontSize: 12, color: palette.purpleDark },
   wkFocusLink: { fontFamily: font.extrabold, fontSize: 12, color: palette.purple, textDecorationLine: 'underline' },
-  wkLine: { position: 'absolute', left: WGUT - 4, right: 0, height: 1, backgroundColor: '#E6E3F2' },
-  wkHalf: { backgroundColor: '#F3F1FA', left: WGUT },
+  wkLine: { position: 'absolute', left: WGUT - 4, right: 0, height: 1, backgroundColor: '#ECE4D8' },
+  wkHalf: { backgroundColor: '#F6F0E7', left: WGUT },
   wkHour: {
     position: 'absolute',
     left: 0,
@@ -1786,7 +1788,7 @@ const styles = StyleSheet.create({
   },
   wkNight: { position: 'absolute', left: WGUT, right: 0, backgroundColor: '#F8F7FF' },
   wkColTint: { position: 'absolute', top: 0, bottom: 0 },
-  wkSep: { position: 'absolute', top: 0, bottom: 0, width: 1, backgroundColor: '#EFEDF7' },
+  wkSep: { position: 'absolute', top: 0, bottom: 0, width: 1, backgroundColor: '#F1EADF' },
   wkGhost: {
     position: 'absolute',
     borderRadius: 6,
@@ -1821,7 +1823,7 @@ const styles = StyleSheet.create({
   wkSelText: { fontFamily: font.extrabold, fontSize: 11, color: palette.coralDark },
   wkNow: { position: 'absolute', height: 2, backgroundColor: palette.coral, zIndex: 5 },
   header: { gap: 12, justifyContent: 'space-between' },
-  h1: { fontFamily: font.extrabold, fontSize: 28, letterSpacing: -0.6, color: colors.ink },
+  h1: { fontFamily: font.display, fontSize: 32, letterSpacing: -1, color: colors.ink },
   h1Sub: { fontFamily: font.medium, fontSize: 13, color: colors.muted },
   switch: { flexDirection: 'row', backgroundColor: '#fff', borderRadius: 16, padding: 4, gap: 4, ...shadow.card },
   switchItem: {
@@ -1840,7 +1842,7 @@ const styles = StyleSheet.create({
 
   card: { backgroundColor: '#fff', borderRadius: 22, padding: 14, gap: 10, ...shadow.card },
   cardHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  cardTitle: { fontFamily: font.extrabold, fontSize: 16, color: colors.ink },
+  cardTitle: { fontFamily: font.display, fontSize: 18, letterSpacing: -0.3, color: colors.ink },
   cardHint: { fontFamily: font.medium, fontSize: 12, color: colors.muted },
   cardCount: {
     fontFamily: font.extrabold,
@@ -1873,7 +1875,7 @@ const styles = StyleSheet.create({
     transform: [{ translateY: -2 }],
   },
   ticketDay: { fontFamily: font.bold, fontSize: 10, color: colors.muted },
-  ticketNum: { fontFamily: font.extrabold, fontSize: 24, lineHeight: 30, color: colors.ink },
+  ticketNum: { fontFamily: font.display, fontSize: 24, lineHeight: 30, color: colors.ink },
   ticketDow: { fontFamily: font.bold, fontSize: 12, color: colors.inkSoft },
   ticketDots: { flexDirection: 'row', gap: 3, marginTop: 6, height: 5 },
   ticketDot: { width: 5, height: 5, borderRadius: 3 },
@@ -1926,7 +1928,7 @@ const styles = StyleSheet.create({
   },
   heroWhen: { backgroundColor: 'rgba(255,255,255,0.18)', borderRadius: 99, paddingHorizontal: 8 },
   heroWhenText: { fontFamily: font.extrabold, fontSize: 10, lineHeight: 18, color: '#fff' },
-  heroTitle: { fontFamily: font.extrabold, fontSize: 24, letterSpacing: -0.4, color: '#fff' },
+  heroTitle: { fontFamily: font.display, fontSize: 24, letterSpacing: -0.4, color: '#fff' },
   heroRoute: { fontFamily: font.semibold, fontSize: 13, color: '#E4DEFF', lineHeight: 19 },
   heroArrow: {
     width: 36,
@@ -2009,8 +2011,8 @@ const styles = StyleSheet.create({
   hourRow: { position: 'absolute', left: 0, right: 0, flexDirection: 'row', alignItems: 'flex-start', borderRadius: 8 },
   hourLabelBox: { width: GUTTER - 6, alignItems: 'flex-end', paddingRight: 8, marginTop: -8, gap: 2 },
   hourLabel: { fontFamily: font.bold, fontSize: 11, color: colors.muted },
-  hourLine: { flex: 1, height: 1, backgroundColor: '#ECEAF5' },
-  hourNight: { height: PX, backgroundColor: '#F8F7FF', borderTopWidth: 1, borderTopColor: '#ECEAF5' },
+  hourLine: { flex: 1, height: 1, backgroundColor: '#EFE7DB' },
+  hourNight: { height: PX, backgroundColor: '#F8F7FF', borderTopWidth: 1, borderTopColor: '#EFE7DB' },
   nowLine: { position: 'absolute', left: GUTTER - 8, right: 0, height: 2, backgroundColor: palette.coral, zIndex: 5 },
   nowDot: {
     position: 'absolute',
@@ -2193,7 +2195,7 @@ const styles = StyleSheet.create({
   monthRowToday: { borderWidth: 2, borderColor: palette.coralLight },
   monthBadge: { width: 56, paddingVertical: 8, borderRadius: 16, backgroundColor: colors.bg, alignItems: 'center' },
   monthBadgeSmall: { fontFamily: font.bold, fontSize: 10, color: palette.purpleDark },
-  monthBadgeNum: { fontFamily: font.extrabold, fontSize: 22, lineHeight: 26, color: palette.purpleDark },
+  monthBadgeNum: { fontFamily: font.display, fontSize: 22, lineHeight: 26, color: palette.purpleDark },
   monthRowTitle: { fontFamily: font.extrabold, fontSize: 15, color: colors.ink },
   monthRowSpan: { fontFamily: font.semibold, fontSize: 12, color: colors.muted },
   monthRowPlaces: { fontFamily: font.semibold, fontSize: 12, color: colors.accent },

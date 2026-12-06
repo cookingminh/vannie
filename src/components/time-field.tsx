@@ -36,7 +36,7 @@ export function TimeField({ label, value, onChange }: Props) {
         style={{
           height: 48,
           borderWidth: 1.5,
-          borderColor: focused ? colors.blue : '#DCD9EA',
+          borderColor: focused ? colors.blue : '#E3D9CB',
           borderRadius: radius.sm,
           paddingHorizontal: 12,
           fontFamily: font.bold,

@@ -118,7 +118,7 @@ const styles = StyleSheet.create({
   sun: { position: 'absolute', borderRadius: 999, backgroundColor: palette.sun },
   coralDot: { position: 'absolute', borderRadius: 999, backgroundColor: palette.coral },
   heroArt: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 360, opacity: 0.45 },
-  heroTitle: { fontFamily: font.extrabold, fontSize: 40, lineHeight: 48, letterSpacing: -1, color: '#fff' },
+  heroTitle: { fontFamily: font.display, fontSize: 40, lineHeight: 48, letterSpacing: -1, color: '#fff' },
   feature: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   featureIcon: {
     width: 36,

@@ -19,14 +19,15 @@ export const palette = {
 };
 
 export const colors = {
-  bg: '#F7F6FC',
+  /** Warm sand, like a beach in the afternoon (was a cool lavender grey). */
+  bg: '#FBF5EC',
   card: '#FFFFFF',
   ink: '#1C1838',
   inkSoft: '#2E2950',
-  muted: '#5C5A78',
+  muted: '#625C74',
   mutedOnDark: '#C9C6E0',
-  line: '#ECEAF5',
-  border: '#D6D3E6',
+  line: '#F0E8DC',
+  border: '#E3D9CB',
   /** Main action colour (buttons, links, highlights). */
   accent: palette.purple,
   /** Secondary highlight: the tilted + button, logo underline, overspend. */
@@ -49,7 +50,7 @@ const covers: Record<string, { main: string; light: string; dark: string; sun: s
   [palette.mint]: { main: palette.mint, light: palette.mintLight, dark: palette.mintDark, sun: palette.sun },
   [palette.sky]: { main: palette.sky, light: palette.skyLight, dark: palette.skyDark, sun: palette.coral },
   [palette.sun]: { main: palette.sun, light: palette.sunLight, dark: palette.sunDark, sun: palette.coral },
-  '#1C1838': { main: '#1C1838', light: '#ECEAF5', dark: '#1C1838', sun: palette.sun },
+  '#1C1838': { main: '#1C1838', light: '#EFE7DB', dark: '#1C1838', sun: palette.sun },
 };
 
 // Trips created before the palette change keep working.
@@ -82,14 +83,20 @@ export const font = {
   semibold: 'BeVietnamPro_600SemiBold',
   bold: 'BeVietnamPro_700Bold',
   extrabold: 'BeVietnamPro_800ExtraBold',
+  /** Headlines and big numbers: a grotesque with some character. */
+  display: 'BricolageGrotesque_800ExtraBold',
+  displayBold: 'BricolageGrotesque_700Bold',
+  displaySemi: 'BricolageGrotesque_600SemiBold',
   logo: 'Sacramento_400Regular',
 };
 
 export const radius = { sm: 12, md: 16, lg: 22, xl: 28 };
 
+// Shadows carry a warm tint (light from the top left), never flat grey.
 export const shadow = {
-  card: { boxShadow: '0 2px 10px rgba(28,24,56,0.05)' },
-  raised: { boxShadow: '0 12px 30px rgba(28,24,56,0.14)' },
+  card: { boxShadow: '0 1px 0 rgba(120,84,40,0.06), 0 6px 18px -6px rgba(120,84,40,0.16)' },
+  hover: { boxShadow: '0 2px 0 rgba(120,84,40,0.06), 0 16px 30px -10px rgba(120,84,40,0.26)' },
+  raised: { boxShadow: '0 14px 34px -8px rgba(60,36,30,0.22)' },
   purple: { boxShadow: '0 18px 36px rgba(91,61,245,0.35)' },
   coral: { boxShadow: '0 12px 24px rgba(255,107,74,0.45)' },
 } as const;
