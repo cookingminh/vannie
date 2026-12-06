@@ -19,6 +19,7 @@ export function DateField({ label, value, onChange, error }: Props) {
     <Field
       label={label}
       value={text}
+      icon="calendar"
       placeholder="DD/MM/YYYY"
       keyboardType="numbers-and-punctuation"
       maxLength={10}

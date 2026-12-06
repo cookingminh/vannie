@@ -29,3 +29,8 @@ export const font = {
 };
 
 export const radius = { sm: 12, md: 16, lg: 20, xl: 24 };
+
+export const shadow = {
+  card: { boxShadow: '0 1px 2px rgba(18,33,58,0.06), 0 8px 24px rgba(18,33,58,0.05)' },
+  raised: { boxShadow: '0 10px 30px rgba(18,33,58,0.16)' },
+} as const;

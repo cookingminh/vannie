@@ -11,10 +11,11 @@ import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect } from 'react';
 
+import { FeedbackProvider } from '@/components/feedback';
 import { SetupNeeded } from '@/components/setup-needed';
 import { AuthProvider, useAuth } from '@/lib/auth';
 import { isSupabaseConfigured } from '@/lib/supabase';
-import { colors, font } from '@/lib/theme';
+import { colors } from '@/lib/theme';
 
 SplashScreen.preventAutoHideAsync();
 
@@ -30,21 +31,18 @@ function RootNavigator() {
   return (
     <Stack
       screenOptions={{
-        headerShadowVisible: false,
-        headerStyle: { backgroundColor: colors.bg },
-        headerTintColor: colors.ink,
-        headerTitleStyle: { fontFamily: font.bold, fontSize: 16 },
-        headerBackButtonDisplayMode: 'minimal',
+        headerShown: false,
+        animation: 'slide_from_right',
         contentStyle: { backgroundColor: colors.bg },
       }}>
       <Stack.Protected guard={!!session}>
-        <Stack.Screen name="index" options={{ headerShown: false, title: 'Chuyến đi' }} />
-        <Stack.Screen name="trips/new" options={{ title: 'Chuyến đi mới', presentation: 'modal' }} />
-        <Stack.Screen name="trips/[id]" options={{ title: '' }} />
+        <Stack.Screen name="index" options={{ title: 'Chuyến đi của bạn' }} />
+        <Stack.Screen name="trips/new" options={{ title: 'Chuyến đi mới', animation: 'slide_from_bottom' }} />
+        <Stack.Screen name="trips/[id]" options={{ title: 'Chuyến đi' }} />
       </Stack.Protected>
       <Stack.Protected guard={!session}>
-        <Stack.Screen name="sign-in" options={{ headerShown: false, title: 'Đăng nhập' }} />
-        <Stack.Screen name="sign-up" options={{ headerShown: false, title: 'Tạo tài khoản' }} />
+        <Stack.Screen name="sign-in" options={{ title: 'Đăng nhập', animation: 'fade' }} />
+        <Stack.Screen name="sign-up" options={{ title: 'Tạo tài khoản', animation: 'fade' }} />
       </Stack.Protected>
     </Stack>
   );
@@ -68,8 +66,10 @@ export default function RootLayout() {
 
   return (
     <AuthProvider>
-      <StatusBar style="dark" />
-      <RootNavigator />
+      <FeedbackProvider>
+        <StatusBar style="dark" />
+        <RootNavigator />
+      </FeedbackProvider>
     </AuthProvider>
   );
 }

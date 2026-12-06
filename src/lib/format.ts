@@ -111,3 +111,44 @@ export function friendlyError(err: unknown): string {
     return 'Không kết nối được máy chủ. Kiểm tra mạng hoặc cấu hình Supabase.';
   return msg;
 }
+
+/** Số ngày từ hôm nay tới ngày ISO (âm nếu đã qua). */
+export function daysFromToday(iso: string, today = new Date()): number {
+  const t = parseISODate(toISODate(today));
+  return Math.round((parseISODate(iso).getTime() - t.getTime()) / 86400000);
+}
+
+/** Dòng trạng thái ngắn: "Còn 12 ngày", "Ngày 2/4", "Đã xong". */
+export function tripStatusLine(start: string | null, end: string | null): string {
+  const phase = tripPhase(start, end);
+  if (phase === 'ongoing' && start) {
+    const day = -daysFromToday(start) + 1;
+    const total = tripDays(start, end);
+    return total ? `Ngày ${day}/${total}` : `Ngày ${day}`;
+  }
+  if (phase === 'done') return 'Đã xong';
+  if (!start) return 'Chưa chọn ngày';
+  const d = daysFromToday(start);
+  if (d === 0) return 'Hôm nay khởi hành';
+  if (d === 1) return 'Ngày mai khởi hành';
+  return `Còn ${d} ngày`;
+}
+
+export function greeting(now = new Date()): string {
+  const h = now.getHours();
+  if (h < 11) return 'Chào buổi sáng';
+  if (h < 14) return 'Chào buổi trưa';
+  if (h < 18) return 'Chào buổi chiều';
+  return 'Chào buổi tối';
+}
+
+/** Gọn cho chỗ hẹp: 21.700.000 -> "21,7 tr", 500.000 -> "500k". */
+export function formatMoneyShort(amount: number | null, currency = 'VND'): string {
+  if (amount == null) return '—';
+  if (currency !== 'VND') return formatMoney(amount, currency);
+  const trim = (n: number) => n.toFixed(1).replace(/\.0$/, '').replace('.', ',');
+  if (amount >= 1e9) return `${trim(amount / 1e9)} tỷ`;
+  if (amount >= 1e6) return `${trim(amount / 1e6)} tr`;
+  if (amount >= 1e3) return `${Math.round(amount / 1e3)}k`;
+  return `${amount}đ`;
+}
