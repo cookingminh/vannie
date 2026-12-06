@@ -29,7 +29,8 @@ import {
   removeMember,
   revokeInvite,
 } from '@/lib/api';
-import { friendlyError, isValidEmail, roleLabel } from '@/lib/format';
+import { formatMoneyShort, friendlyError, isValidEmail, roleLabel } from '@/lib/format';
+import { computeBalances } from '@/lib/money';
 import { colors, font, radius, shadow } from '@/lib/theme';
 import type { TripInvite, TripRole } from '@/lib/types';
 
@@ -58,6 +59,13 @@ export function MembersTab() {
   const canEdit = trip.canEdit;
   const isOwner = myRole === 'owner';
   const members = [...t.members].sort((a, b) => roleOrder[a.role] - roleOrder[b.role]);
+  const net = new Map(
+    computeBalances(
+      t.members.map((m) => m.user_id),
+      trip.expenses,
+      trip.settlements,
+    ).map((b) => [b.userId, b.net]),
+  );
   const alone = t.members.length === 1 && invites.length === 0;
   const load = trip.reload;
   const setTrip = trip.setTrip;
@@ -242,6 +250,30 @@ export function MembersTab() {
                       </T>
                     </View>
                   </View>
+                  {trip.expenses.length ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`Xem phần chia tiền của ${name}`}
+                      onPress={() => trip.setTab('split')}
+                      style={({ hovered }) => [{ alignItems: 'flex-end' }, hovered && { opacity: 0.7 }]}>
+                      <T variant="small" style={{ fontSize: 11 }}>
+                        {(net.get(m.user_id) ?? 0) === 0 ? 'Đã xong' : (net.get(m.user_id) ?? 0) < 0 ? 'Cần trả' : 'Được nhận'}
+                      </T>
+                      <T
+                        style={{
+                          fontFamily: font.extrabold,
+                          fontSize: 13,
+                          color:
+                            (net.get(m.user_id) ?? 0) === 0
+                              ? colors.muted
+                              : (net.get(m.user_id) ?? 0) < 0
+                                ? colors.red
+                                : colors.green,
+                        }}>
+                        {formatMoneyShort(Math.abs(net.get(m.user_id) ?? 0))}
+                      </T>
+                    </Pressable>
+                  ) : null}
                   {canRemove ? (
                     <IconButton
                       icon={isMe ? 'door' : 'x'}
