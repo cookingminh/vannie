@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
-import MapView, { Marker, type Region } from 'react-native-maps';
+import MapView, { Marker, Polyline, type Region } from 'react-native-maps';
 
 import { Icon } from '@/components/icon';
 import { font } from '@/lib/theme';
@@ -21,8 +21,28 @@ export function TripMap({
   previewId,
   onPreview,
   onViewChange,
+  highlight,
 }: TripMapProps) {
   const ref = useRef<MapView>(null);
+  const lit = highlight ? new Set(highlight.ids) : null;
+  const route = (highlight?.route ?? [])
+    .map((id) => pins.find((p) => p.id === id))
+    .filter((p): p is MapPin => !!p)
+    .map((p) => ({ latitude: p.lat, longitude: p.lng }));
+
+  const hlKey = highlight?.key ?? '';
+  const hlSeen = useRef(hlKey);
+  useEffect(() => {
+    if (hlSeen.current === hlKey) return;
+    hlSeen.current = hlKey;
+    const list = lit ? pins.filter((p) => lit.has(p.id)) : pins;
+    if (list.length)
+      ref.current?.fitToCoordinates(
+        list.map((p) => ({ latitude: p.lat, longitude: p.lng })),
+        { edgePadding: { top: 180, right: 60, bottom: 220, left: 60 }, animated: true },
+      );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hlKey]);
 
   useEffect(() => {
     if (pins.length) {
@@ -91,19 +111,29 @@ export function TripMap({
         if (pinMode) onPick(e.nativeEvent.coordinate.latitude, e.nativeEvent.coordinate.longitude);
         else onSelect(null);
       }}>
-      {pins.map((p) => (
-        <Marker
-          key={`${p.id}-${p.id === selectedId}-${!!p.visited_at}-${p.planCount}`}
-          coordinate={{ latitude: p.lat, longitude: p.lng }}
-          onPress={(e) => {
-            e.stopPropagation();
-            onSelect(p.id);
-          }}
-          tracksViewChanges={false}
-          title={p.name}>
-          <Pin p={p} selected={p.id === selectedId} />
-        </Marker>
-      ))}
+      {route.length > 1 ? (
+        <Polyline coordinates={route} strokeColor={pinColors.route} strokeWidth={3} lineDashPattern={[2, 8]} />
+      ) : null}
+      {pins.map((p) => {
+        const sel = p.id === selectedId;
+        const dim = !!lit && !lit.has(p.id) && !sel;
+        const order = highlight ? highlight.route.indexOf(p.id) + 1 || null : null;
+        return (
+          <Marker
+            key={`${p.id}-${sel}-${!!p.visited_at}-${p.planCount}-${dim}-${order}`}
+            coordinate={{ latitude: p.lat, longitude: p.lng }}
+            onPress={(e) => {
+              e.stopPropagation();
+              onSelect(p.id);
+            }}
+            tracksViewChanges={false}
+            zIndex={sel ? 1000 : dim ? 0 : 500}
+            opacity={dim ? 0.35 : 1}
+            title={p.name}>
+            <Pin p={p} selected={sel} order={order} dim={dim} />
+          </Marker>
+        );
+      })}
       {previews.map((p) => {
         const sel = p.id === previewId;
         return (
@@ -141,7 +171,7 @@ function regionFor(c: { lat: number; lng: number; zoom: number }): Region {
   return { latitude: c.lat, longitude: c.lng, latitudeDelta: delta, longitudeDelta: delta };
 }
 
-function Pin({ p, selected }: { p: MapPin; selected: boolean }) {
+function Pin({ p, selected, order, dim }: { p: MapPin; selected: boolean; order: number | null; dim: boolean }) {
   const stay = p.kind === 'stay';
   const visited = !!p.visited_at;
   const size = selected ? 40 : 30;
@@ -165,7 +195,11 @@ function Pin({ p, selected }: { p: MapPin; selected: boolean }) {
           strokeWidth={3}
         />
       </View>
-      {p.planCount ? (
+      {order ? (
+        <View style={[styles.badge, { backgroundColor: pinColors.route, minWidth: 20, height: 20, borderRadius: 10 }]}>
+          <Text style={styles.badgeText}>{order}</Text>
+        </View>
+      ) : p.planCount && !dim ? (
         <View style={styles.badge}>
           <Text style={styles.badgeText}>{p.planCount}</Text>
         </View>

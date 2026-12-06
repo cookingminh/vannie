@@ -18,7 +18,7 @@ import {
   setBudgets,
 } from '@/lib/api';
 import { CATEGORIES, CATEGORY_ORDER } from '@/lib/categories';
-import { dayShort, dow, hhmm, toMin, todayISO } from '@/lib/dates';
+import { dayShort, dow, fromMin, hhmm, toMin, todayISO } from '@/lib/dates';
 import { formatMoney, formatMoneyShort, friendlyError, parseISODate, parseMoney } from '@/lib/format';
 import { colors, font, radius } from '@/lib/theme';
 import type { Activity, Category, Expense, Place, PlaceKind } from '@/lib/types';
@@ -115,13 +115,16 @@ function ActivitySheet({ visible, editor }: { visible: boolean; editor: Extract<
   const t = useTrip();
   const { toast, confirm } = useFeedback();
   const a = editor.activity;
-  const [title, setTitle] = useState(a?.title ?? '');
+  const presetPlace = !a && editor.placeId ? t.places.find((x) => x.id === editor.placeId) : undefined;
+  const [title, setTitle] = useState(a?.title ?? presetPlace?.name ?? '');
   const [day, setDay] = useState(a?.day ?? editor.day ?? defaultDay(t.days));
   const [start, setStart] = useState(hhmm(a?.start_time) || editor.start || '');
   const [end, setEnd] = useState(
-    hhmm(a?.end_time) || (editor.start ? `${String(Number(editor.start.slice(0, 2)) + 1).padStart(2, '0')}:00` : ''),
+    hhmm(a?.end_time) ||
+      editor.end ||
+      (editor.start ? fromMin(Math.min((toMin(editor.start) ?? 0) + 60, 23 * 60 + 59)) : ''),
   );
-  const [cat, setCat] = useState<Category>(a?.category ?? 'play');
+  const [cat, setCat] = useState<Category>(a?.category ?? (presetPlace?.kind === 'stay' ? 'stay' : 'play'));
   const [est, setEst] = useState(a?.est_cost ?? 0);
   const [note, setNote] = useState(a?.note ?? '');
   const [placeId, setPlaceId] = useState<string | null>(a?.place_id ?? editor.placeId ?? null);

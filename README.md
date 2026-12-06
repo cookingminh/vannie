@@ -9,12 +9,12 @@ A group trip planner. One codebase runs on **web, iOS and Android** (Expo + Reac
 - **Invites**: by email (the invite shows on the invitee's home screen; pick "plan together" = editor or "view only" = viewer; revoke pending ones) or by an 8-character join code the owner can rotate. Roles: owner / editor / viewer.
 - **Overview** (`Tổng quan`): spent vs. budget card, today's plan, a smart tip (e.g. which category is over budget), counters, and per-category cards that expand into estimated → actual rows for each linked activity.
 - **Budgets by category** (go, stay, eat, play, shop, other). The first time, budgets are prefilled from the itinerary's estimates. The trip total follows the sum.
-- **Calendar** (`Lịch`):
+- **Plan** (`Lịch trình`): on wide screens (≥900px) the schedule and the map share one page, schedule on the left and map on the right. On phones they are two tabs.
   - **Journey** (`Hành trình`, the default): the whole trip as one vertical story. A route strip shows past days, today and what's left (tap a day to jump to it). Each day is a chapter with its stops on a rail: time and duration, category, place (tap to see it on the map), a photo of the place, the cost (planned or spent), and the leg to the next stop (distance, walk or ride time, free time, or a warning when the timing is tight). The stop happening right now pulses; past days fold up while the trip is running.
-  - **Day**: a ticket strip to pick the day, a purple summary card (route of the day, start and return times, spent vs. planned), a "next up" card with a countdown on the current day, and an hour grid with night hours tinted, travel legs in the gaps, a live "now" line and the activity happening right now highlighted. On wide screens a sticky side column shows untimed items and where the day's money goes, by category.
-  - **Week**: highlight tiles (busiest day, priciest day, spent so far), a per-day rhythm strip that lays each day's activities along the hours, and a planned vs. spent bar chart per day.
+  - **Day** (opening a day also highlights it on the map): a ticket strip to pick the day, a purple summary card (route of the day, start and return times, spent vs. planned), a "next up" card with a countdown on the current day, and an hour grid with night hours tinted, travel legs in the gaps, a live "now" line and the activity happening right now highlighted. On wide screens a sticky side column shows untimed items and where the day's money goes, by category.
+  - **Week**: a vertical calendar with the days as columns and time running down in 30-minute slots. Drag over empty slots (or tap one on a touch screen) to pick a range such as 08:30–10:00, and a form opens to plan it. Tap a day's header to highlight that day on the map. Below: highlight tiles (busiest day, priciest day, spent so far) and a planned vs. spent bar chart per day.
   - **Month**: the trip drawn as a band across the month, with departure and return days, today, and coloured dots per activity, plus a card per trip day with its route, category mix and budget status.
-  - Tap an empty hour to add an activity there. Each activity has a category, estimated cost, place and note, and shows what was actually spent on it.
+  - Tap an empty hour in the Day view to add an activity there. Each activity has a category, estimated cost, place and note, and shows what was actually spent on it.
 - **Expenses and splitting** (`Chia tiền`):
   - Add an expense with a keypad (typing on web works too), choosing who paid and who shares it.
   - Each member gets a balance, and the app suggests the fewest transfers to settle up.
@@ -22,12 +22,13 @@ A group trip planner. One codebase runs on **web, iOS and Android** (Expo + Reac
   - Expenses are listed by day and can be filtered by category or "mine".
 - **Map** (`Bản đồ`):
   - Pins show places you want to visit, places you visited, and stays. Filter them by type.
+  - Pick a day (on the map's day chips, or in the calendar) and that day's stops are numbered in visiting order and joined by a dotted route, together with that night's stay; every other pin fades. "Mọi ngày" shows them all again.
   - Search as you type (OpenStreetMap Nominatim, biased to the area on screen), or explore what's around with one tap: food, cafés, hotels, sights, markets in the current view, sorted by distance from your stay. Results show as numbered pins and a list with each place's type and distance.
   - Pick a result (or tap "Ghim" and then anywhere on the map: the address is looked up for you) to get a preview card. Save it in one tap as "want to go" or as a stay, or open the full form to rename it and add a note first. Places already on the trip are recognised instead of duplicated.
-  - Each place card shows the plans scheduled there, linked to the calendar, and has a "plan something here" button.
+  - Each place card shows the plans scheduled there and an "add to schedule" button (it adds to the highlighted day when one is picked). A place you just pinned opens its card right away, so you can schedule it in one more tap.
   - Mark a place as visited (with the time) and add photos. Photos open in a full-screen viewer.
 - **Realtime**: changes by other members show up live (Supabase Realtime).
-- Responsive: phone layout with bottom tabs and a quick "add expense" button; wide screens (≥900px) get a sidebar and a side panel on the map.
+- Responsive: phone layout with bottom tabs and a quick "add expense" button; wide screens (≥900px) get a top navigation bar and the plan + map split view.
 
 ## Run it locally
 
@@ -75,7 +76,7 @@ src/app/                 screens (Expo Router)
   sign-in.tsx, sign-up.tsx
   index.tsx              home: featured trip with countdown, invites, trips by tab (upcoming / ongoing / past), join by code
   trips/new.tsx          create / edit a trip (?id=)
-  trips/[id].tsx         trip shell: sidebar (wide) or top bar + bottom tabs (phone)
+  trips/[id].tsx         trip shell: top nav + plan/map split (wide) or top bar + bottom tabs (phone)
 src/features/trip/       the trip tabs
   trip-context.tsx       loads a trip's data, realtime reload, derived totals, editor state
   overview.tsx, calendar.tsx, split.tsx, map-tab.tsx, members.tsx

@@ -10,7 +10,6 @@ import {
   StyleSheet,
   Text,
   TextInput,
-  useWindowDimensions,
   View,
 } from 'react-native';
 import Animated, { FadeIn, FadeInDown, FadeOut, SlideInDown, SlideInRight, ZoomIn } from 'react-native-reanimated';
@@ -35,9 +34,9 @@ import { formatMoney, formatMoneyShort, friendlyError } from '@/lib/format';
 import { colors, font, radius, shadow } from '@/lib/theme';
 import type { PlacePhoto } from '@/lib/types';
 
-import { useTrip } from './trip-context';
+import { activitiesOn, useTrip } from './trip-context';
 import { TripMap } from './trip-map';
-import type { MapPin, MapPreview } from './trip-map.types';
+import type { MapHighlight, MapPin, MapPreview } from './trip-map.types';
 
 type Filter = 'all' | 'visited' | 'wish' | 'stay' | 'planned';
 
@@ -65,10 +64,11 @@ const geoCache = new Map<string, { lat: number; lng: number; zoom: number } | nu
 export function MapTab() {
   const t = useTrip();
   const { toast } = useFeedback();
-  const { width } = useWindowDimensions();
-  const [mapH, setMapH] = useState(0);
+  const [box, setBox] = useState({ w: 0, h: 0 });
+  const mapH = box.h;
   const insets = useSafeAreaInsets();
-  const wide = width >= 900;
+  // Based on the map's own width: next to the plan it is narrower than the window.
+  const wide = box.w >= 860;
   const [filter, setFilter] = useState<Filter>('all');
   const [pinMode, setPinMode] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(t.focusPlaceId);
@@ -145,7 +145,28 @@ export function MapTab() {
     }
   }, [pins.length]);
 
+  // The day picked on the calendar: its stops in order plus where we sleep that night.
+  const focusDay = t.focusDay && t.days.includes(t.focusDay) ? t.focusDay : null;
+  const highlight: MapHighlight | null = useMemo(() => {
+    if (!focusDay) return null;
+    const acts = activitiesOn(t.activities, focusDay);
+    const ordered = [...acts.filter((a) => a.start_time), ...acts.filter((a) => !a.start_time)];
+    const route: string[] = [];
+    for (const a of ordered) if (a.place_id && route[route.length - 1] !== a.place_id) route.push(a.place_id);
+    const isStay = (id: string | null) => !!id && t.places.some((p) => p.id === id && p.kind === 'stay');
+    // Tonight's bed: a stay used that day, else the last one used before it, else every stay.
+    const lastStay = [...t.activities]
+      .filter((a) => a.day <= focusDay && isStay(a.place_id))
+      .sort((a, b) => (a.day + (a.start_time ?? '')).localeCompare(b.day + (b.start_time ?? '')))
+      .pop();
+    const stays = lastStay ? [lastStay.place_id!] : t.places.filter((p) => p.kind === 'stay').map((p) => p.id);
+    return { key: focusDay, route, ids: [...new Set([...route, ...stays])] };
+  }, [focusDay, t.activities, t.places]);
+  const dayIndex = focusDay ? t.days.indexOf(focusDay) : -1;
+  const stopCount = highlight ? highlight.route.length : 0;
+
   const selected = all.find((p) => p.id === selectedId) ?? null;
+  const [savedId, setSavedId] = useState<string | null>(null);
   const visited = all.filter((p) => p.visited_at).length;
   const stays = all.filter((p) => p.kind === 'stay').length;
   const near = selected ?? all[0] ?? (fallback ? { lat: fallback.lat, lng: fallback.lng } : undefined);
@@ -230,8 +251,11 @@ export function MapTab() {
   const title = `Bản đồ ${(t.trip.destination ?? t.trip.name).split(',')[0]}`;
 
   return (
-    <View style={{ flex: 1, overflow: 'hidden' }} onLayout={(e) => setMapH(e.nativeEvent.layout.height)}>
+    <View
+      style={{ flex: 1, overflow: 'hidden' }}
+      onLayout={(e) => setBox({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
       <TripMap
+        highlight={highlight}
         pins={pins}
         selectedId={selectedId}
         onSelect={(id) => {
@@ -266,8 +290,10 @@ export function MapTab() {
             <Text style={styles.headTitle} numberOfLines={1}>
               {title}
             </Text>
-            <Text style={styles.headSub}>
-              Đã đến {visited}/{all.length} · {stays} chỗ ở
+            <Text style={styles.headSub} numberOfLines={1}>
+              {focusDay
+                ? `Ngày ${dayIndex + 1} · ${dow(focusDay)} ${dayShort(focusDay)} · ${stopCount} điểm dừng`
+                : `Đã đến ${visited}/${all.length} · ${stays} chỗ ở`}
             </Text>
           </View>
           {t.canEdit ? (
@@ -285,6 +311,40 @@ export function MapTab() {
             </Pressable>
           ) : null}
         </Animated.View>
+
+        {t.days.length && !compactTop && !(listOpen && t.canEdit) ? (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={{ gap: 6, paddingRight: 8 }}>
+            <Pressable
+              accessibilityRole="radio"
+              accessibilityState={{ selected: !focusDay }}
+              onPress={() => t.setFocusDay(null)}
+              style={[styles.dayChip, !focusDay && styles.dayChipOn]}>
+              <Icon name="mapPin" size={13} color={!focusDay ? '#fff' : colors.inkSoft} strokeWidth={2.4} />
+              <Text style={[styles.dayChipText, !focusDay && { color: '#fff' }]}>Mọi ngày</Text>
+            </Pressable>
+            {t.days.map((d, i) => {
+              const on = d === focusDay;
+              return (
+                <Pressable
+                  key={d}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: on }}
+                  accessibilityLabel={`Ngày ${i + 1}, ${dayShort(d)}`}
+                  onPress={() => {
+                    t.setFocusDay(on ? null : d);
+                    setSelectedId(null);
+                  }}
+                  style={[styles.dayChip, on && styles.dayChipOn]}>
+                  <Text style={[styles.dayChipText, on && { color: '#fff' }]}>Ngày {i + 1}</Text>
+                  <Text style={[styles.dayChipSub, on && { color: '#E4DEFF' }]}>{dayShort(d)}</Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        ) : null}
 
         {t.canEdit && !compactTop ? (
           <View style={[styles.search, listOpen && styles.searchOpen]}>
@@ -453,6 +513,7 @@ export function MapTab() {
           onSaved={(id) => {
             clearSearch();
             setSelectedId(id);
+            setSavedId(id);
           }}
         />
       ) : selected ? (
@@ -461,17 +522,35 @@ export function MapTab() {
           pin={selected}
           wide={wide}
           bottomInset={insets.bottom}
-          onClose={() => setSelectedId(null)}
+          justSaved={savedId === selected.id}
+          onClose={() => {
+            setSelectedId(null);
+            setSavedId(null);
+          }}
         />
       ) : all.length && !pinMode && !(listOpen && t.canEdit) ? (
         <View pointerEvents="box-none" style={[styles.carouselWrap, wide && { right: 0 }]}>
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
-            contentContainerStyle={{ gap: 10, paddingHorizontal: 16, paddingBottom: 16 }}>
-            {pins.map((p, i) => (
+            contentContainerStyle={{ gap: 10, paddingHorizontal: 16, paddingBottom: 16, paddingTop: 8 }}>
+            {(highlight
+              ? [
+                  ...highlight.ids.map((id) => pins.find((p) => p.id === id)).filter((p): p is MapPin => !!p),
+                  ...pins.filter((p) => !highlight.ids.includes(p.id)),
+                ]
+              : pins
+            ).map((p, i) => (
               <Animated.View key={p.id} entering={FadeInDown.delay(i * 30)}>
-                <Pressable accessibilityRole="button" onPress={() => setSelectedId(p.id)} style={styles.miniCard}>
+                <Pressable
+                  accessibilityRole="button"
+                  onPress={() => setSelectedId(p.id)}
+                  style={[styles.miniCard, highlight && !highlight.ids.includes(p.id) && { opacity: 0.55 }]}>
+                  {highlight && highlight.route.includes(p.id) ? (
+                    <View style={styles.miniOrder}>
+                      <Text style={styles.miniOrderText}>{highlight.route.indexOf(p.id) + 1}</Text>
+                    </View>
+                  ) : null}
                   <View
                     style={[
                       styles.miniIcon,
@@ -680,11 +759,13 @@ function PlaceCard({
   pin,
   wide,
   bottomInset,
+  justSaved,
   onClose,
 }: {
   pin: MapPin;
   wide: boolean;
   bottomInset: number;
+  justSaved?: boolean;
   onClose: () => void;
 }) {
   const t = useTrip();
@@ -697,6 +778,8 @@ function PlaceCard({
   const photos = t.photos.filter((p) => p.place_id === pin.id);
   const planTotal = plans.reduce((s, a) => s + a.est_cost, 0);
   const stay = pin.kind === 'stay';
+  const focusIdx = t.focusDay ? t.days.indexOf(t.focusDay) : -1;
+  const addLabel = focusIdx >= 0 ? `Thêm vào lịch Ngày ${focusIdx + 1}` : 'Thêm vào lịch trình';
   const status = pin.visited_at
     ? { text: `${stay ? 'Đã nhận phòng' : 'Đã đến'} · ${whenLabel(pin.visited_at)}`, bg: '#DCF7EE', fg: '#0A5E47' }
     : stay
@@ -766,6 +849,22 @@ function PlaceCard({
         ) : null}
         <IconButton icon="x" label="Đóng" bg={colors.bg} size={36} onPress={onClose} />
       </View>
+      {justSaved ? (
+        <View style={styles.saved}>
+          <Icon name="check" size={16} color={colors.green} strokeWidth={3} />
+          <Text style={[styles.headSub, { flex: 1, color: '#0A5E47', fontFamily: font.semibold }]}>
+            Đã thêm vào bản đồ của chuyến. Xếp nó vào lịch trình luôn nhé?
+          </Text>
+        </View>
+      ) : null}
+      {t.canEdit ? (
+        <Button
+          title={addLabel}
+          icon="calendar"
+          kind="coral"
+          onPress={() => t.openEditor({ kind: 'activity', placeId: pin.id, day: t.focusDay ?? undefined })}
+        />
+      ) : null}
       {pin.note || pin.address ? (
         <Text style={styles.note}>
           {pin.note}
@@ -776,7 +875,7 @@ function PlaceCard({
 
       <View style={{ gap: 8 }}>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' }}>
-          <Text style={{ fontFamily: font.extrabold, fontSize: 13, color: colors.ink }}>Kế hoạch ở đây</Text>
+          <Text style={{ fontFamily: font.extrabold, fontSize: 13, color: colors.ink }}>Trong lịch trình</Text>
           {plans.length ? <Text style={styles.headSub}>dự kiến {formatMoney(planTotal)}</Text> : null}
         </View>
         {plans.map((a) => {
@@ -817,16 +916,9 @@ function PlaceCard({
         {plans.length === 0 ? (
           <View style={styles.emptyPlans}>
             <Text style={[styles.headSub, { textAlign: 'center' }]}>
-              Chưa có kế hoạch. Thêm giờ đi, chi phí và định làm gì nhé.
+              Chưa có trong lịch trình. Bấm “{addLabel}” để chọn ngày giờ.
             </Text>
           </View>
-        ) : null}
-        {t.canEdit ? (
-          <Button
-            title="Lên kế hoạch ở đây"
-            icon="plus"
-            onPress={() => t.openEditor({ kind: 'activity', placeId: pin.id })}
-          />
         ) : null}
       </View>
 
@@ -1124,6 +1216,42 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
   },
   hintText: { color: '#fff', fontFamily: font.semibold, fontSize: 13 },
+  dayChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    minHeight: 34,
+    paddingHorizontal: 11,
+    borderRadius: 99,
+    backgroundColor: '#fff',
+    ...shadow.card,
+  },
+  dayChipOn: { backgroundColor: '#5B3DF5', boxShadow: '0 6px 14px rgba(91,61,245,0.35)' },
+  dayChipText: { fontFamily: font.extrabold, fontSize: 12, color: colors.ink },
+  dayChipSub: { fontFamily: font.semibold, fontSize: 11, color: colors.muted },
+  miniOrder: {
+    position: 'absolute',
+    top: -6,
+    left: -6,
+    minWidth: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: '#5B3DF5',
+    borderWidth: 2,
+    borderColor: '#fff',
+    alignItems: 'center',
+    justifyContent: 'center',
+    zIndex: 2,
+  },
+  miniOrderText: { fontFamily: font.extrabold, fontSize: 10, color: '#fff' },
+  saved: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#DCF7EE',
+    borderRadius: 14,
+    padding: 10,
+  },
   carouselWrap: { position: 'absolute', left: 0, right: 0, bottom: 0 },
   miniCard: {
     flexDirection: 'row',

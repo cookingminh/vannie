@@ -18,7 +18,7 @@ function escapeHtml(s: string) {
   return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 }
 
-function pinHtml(p: MapPin, selected: boolean, index: number) {
+function pinHtml(p: MapPin, selected: boolean, index: number, pop: boolean, dim: boolean, order: number | null) {
   const stay = p.kind === 'stay';
   const visited = !!p.visited_at;
   const size = selected ? 40 : 30;
@@ -26,14 +26,18 @@ function pinHtml(p: MapPin, selected: boolean, index: number) {
   const bd = stay || visited ? '#fff' : pinColors.wish;
   const radius = stay ? '10px' : '50%';
   const icon = stay ? ICONS.bed : visited ? ICONS.check : ICONS.heart;
-  const badge = p.planCount
-    ? `<span style="position:absolute;top:0;right:0;min-width:16px;height:16px;border-radius:99px;background:#1C1838;color:#fff;font:800 10px/16px system-ui;text-align:center;padding:0 3px;box-sizing:border-box">${p.planCount}</span>`
-    : '';
+  const badge = order
+    ? `<span style="position:absolute;top:-2px;right:-2px;min-width:20px;height:20px;border-radius:99px;background:${pinColors.route};border:2px solid #fff;color:#fff;font:800 11px/16px system-ui;text-align:center;padding:0 3px;box-sizing:border-box;box-shadow:0 2px 6px rgba(91,61,245,.4)">${order}</span>`
+    : p.planCount && !dim
+      ? `<span style="position:absolute;top:0;right:0;min-width:16px;height:16px;border-radius:99px;background:#1C1838;color:#fff;font:800 10px/16px system-ui;text-align:center;padding:0 3px;box-sizing:border-box">${p.planCount}</span>`
+      : '';
   const label = selected
     ? `<span style="position:absolute;top:46px;left:50%;transform:translateX(-50%);white-space:nowrap;background:#1C1838;color:#fff;font:700 12px system-ui;padding:4px 9px;border-radius:99px;box-shadow:0 4px 12px rgba(28,24,56,.25)">${escapeHtml(p.name)}</span>`
     : '';
   const pulse = selected ? 'animation:vpulse 1.6s infinite;' : '';
-  return `<div class="vpin" style="position:relative;width:44px;height:44px;display:flex;align-items:center;justify-content:center;animation:vpop .45s ${index * 0.04}s both">
+  const anim = pop ? `animation:vpop .45s ${index * 0.04}s both;` : '';
+  const fade = dim ? 'opacity:.32;filter:grayscale(.85);transform:scale(.82);' : '';
+  return `<div class="vpin" style="position:relative;width:44px;height:44px;display:flex;align-items:center;justify-content:center;transition:opacity .3s,filter .3s,transform .3s;${anim}${fade}">
     <div style="width:${size}px;height:${size}px;border-radius:${radius};background:${bg};border:3px solid ${bd};box-sizing:border-box;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 10px rgba(28,24,56,.28);transition:width .25s,height .25s;${pulse}">${icon}</div>${badge}${label}</div>`;
 }
 
@@ -87,11 +91,14 @@ export function TripMap({
   previewId,
   onPreview,
   onViewChange,
+  highlight,
 }: TripMapProps) {
   const hostRef = useRef<HTMLElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const layerRef = useRef<L.LayerGroup | null>(null);
   const previewLayerRef = useRef<L.LayerGroup | null>(null);
+  const routeLayerRef = useRef<L.LayerGroup | null>(null);
+  const drawn = useRef(false);
   const cb = useRef({ onSelect, onPick, pinMode, onPreview, onViewChange });
   useEffect(() => {
     cb.current = { onSelect, onPick, pinMode, onPreview, onViewChange };
@@ -114,6 +121,7 @@ export function TripMap({
       if (cb.current.pinMode) cb.current.onPick(e.latlng.lat, e.latlng.lng);
       else cb.current.onSelect(null);
     });
+    routeLayerRef.current = L.layerGroup().addTo(map);
     layerRef.current = L.layerGroup().addTo(map);
     previewLayerRef.current = L.layerGroup().addTo(map);
     map.on('moveend', () => {
@@ -140,11 +148,22 @@ export function TripMap({
     const layer = layerRef.current;
     if (!layer) return;
     layer.clearLayers();
+    // Pop the pins in only the first time; later redraws (selection, focus) stay still.
+    const pop = !drawn.current && pins.length > 0;
+    if (pins.length) drawn.current = true;
+    const lit = highlight ? new Set(highlight.ids) : null;
     pins.forEach((p, i) => {
       const sel = p.id === selectedId;
+      const dim = !!lit && !lit.has(p.id) && !sel;
+      const order = highlight ? highlight.route.indexOf(p.id) + 1 || null : null;
       const m = L.marker([p.lat, p.lng], {
-        icon: L.divIcon({ html: pinHtml(p, sel, i), className: '', iconSize: [44, 44], iconAnchor: [22, 22] }),
-        zIndexOffset: sel ? 1000 : p.kind === 'stay' ? 100 : 0,
+        icon: L.divIcon({
+          html: pinHtml(p, sel, i, pop, dim, order),
+          className: '',
+          iconSize: [44, 44],
+          iconAnchor: [22, 22],
+        }),
+        zIndexOffset: sel ? 1000 : dim ? -500 : lit ? 500 : p.kind === 'stay' ? 100 : 0,
         keyboard: true,
         title: p.name,
       });
@@ -154,7 +173,49 @@ export function TripMap({
       });
       m.addTo(layer);
     });
-  }, [pins, selectedId]);
+  }, [pins, selectedId, highlight]);
+
+  // The focused day's route: a dashed line through its stops in order.
+  useEffect(() => {
+    const layer = routeLayerRef.current;
+    if (!layer) return;
+    layer.clearLayers();
+    if (!highlight) return;
+    const pts = highlight.route
+      .map((id) => pins.find((p) => p.id === id))
+      .filter((p): p is MapPin => !!p)
+      .map((p) => [p.lat, p.lng] as [number, number]);
+    if (pts.length < 2) return;
+    L.polyline(pts, { color: '#fff', weight: 7, opacity: 0.9, interactive: false }).addTo(layer);
+    L.polyline(pts, {
+      color: pinColors.route,
+      weight: 3.5,
+      opacity: 0.9,
+      dashArray: '2 9',
+      lineCap: 'round',
+      interactive: false,
+    }).addTo(layer);
+  }, [pins, highlight]);
+
+  // Frame the focused day; going back to "all days" frames every pin again.
+  const hlKey = highlight?.key ?? '';
+  const hlSeen = useRef(hlKey);
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || hlSeen.current === hlKey) return;
+    hlSeen.current = hlKey;
+    const set = highlight ? new Set(highlight.ids) : null;
+    const list = set ? pins.filter((p) => set.has(p.id)) : pins;
+    if (!list.length) return;
+    const b = L.latLngBounds(list.map((p) => [p.lat, p.lng] as [number, number]));
+    map.flyToBounds(b, {
+      paddingTopLeft: [70, 150],
+      paddingBottomRight: [70 + inset.right, 90 + inset.bottom],
+      maxZoom: 15,
+      duration: 0.7,
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hlKey]);
 
   // Draw unsaved previews (search results, dropped pin) above the saved pins.
   useEffect(() => {

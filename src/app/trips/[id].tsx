@@ -5,7 +5,7 @@ import Animated, { FadeIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon, type IconName } from '@/components/icon';
-import { Logo, motifFor, PaperPlane, TripMotif } from '@/components/brand';
+import { Logo, motifFor, TripMotif } from '@/components/brand';
 import { TopBar } from '@/components/top-bar';
 import { AvatarStack, Button, ErrorState, IconButton, Skeleton } from '@/components/ui';
 import { CalendarTab } from '@/features/trip/calendar';
@@ -20,7 +20,7 @@ import { colors, coverTheme, font, palette, radius, shadow } from '@/lib/theme';
 
 const TABS: { key: TripTab; label: string; icon: IconName }[] = [
   { key: 'overview', label: 'Tổng quan', icon: 'chart' },
-  { key: 'calendar', label: 'Lịch', icon: 'calendar' },
+  { key: 'calendar', label: 'Lịch trình', icon: 'calendar' },
   { key: 'split', label: 'Chia tiền', icon: 'wallet' },
   { key: 'map', label: 'Bản đồ', icon: 'mapPin' },
   { key: 'members', label: 'Nhóm', icon: 'users' },
@@ -93,40 +93,51 @@ function TripShell() {
     members: <MembersTab />,
   };
   const navH = wide ? 0 : 64 + insets.bottom;
+  // Wide screens: the plan and the map live side by side on one page.
+  const plan = wide && (t.tab === 'calendar' || t.tab === 'map');
+
+  const scroller = (
+    <ScrollView
+      key={t.tab}
+      contentContainerStyle={[styles.container, { paddingBottom: navH + 32, paddingTop: wide ? 24 : 4 }]}
+      showsVerticalScrollIndicator={false}
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          tintColor={colors.ink}
+          onRefresh={async () => {
+            setRefreshing(true);
+            await t.reload().catch(() => {});
+            setRefreshing(false);
+          }}
+        />
+      }>
+      <Animated.View entering={FadeIn.duration(220)}>{content[t.tab]}</Animated.View>
+    </ScrollView>
+  );
 
   return (
-    <View style={{ flex: 1, flexDirection: 'row', backgroundColor: colors.bg }}>
-      {wide ? <Sidebar /> : null}
-      <View style={{ flex: 1 }}>
-        {!wide ? <PhoneTopBar /> : null}
-        {t.tab === 'map' ? (
-          <View style={{ flex: 1, marginBottom: navH }}>
+    <View style={{ flex: 1, backgroundColor: colors.bg }}>
+      {wide ? <TopNav /> : <PhoneTopBar />}
+      {plan ? (
+        <View style={styles.split}>
+          <View style={styles.splitLeft}>
+            <ScrollView contentContainerStyle={styles.splitScroll} showsVerticalScrollIndicator={false}>
+              <CalendarTab />
+            </ScrollView>
+          </View>
+          <View style={styles.splitMap}>
             <MapTab />
           </View>
-        ) : (
-          <ScrollView
-            key={t.tab}
-            contentContainerStyle={[
-              styles.container,
-              { paddingBottom: navH + 32, paddingTop: wide ? 28 + insets.top : 4 },
-            ]}
-            showsVerticalScrollIndicator={false}
-            refreshControl={
-              <RefreshControl
-                refreshing={refreshing}
-                tintColor={colors.ink}
-                onRefresh={async () => {
-                  setRefreshing(true);
-                  await t.reload().catch(() => {});
-                  setRefreshing(false);
-                }}
-              />
-            }>
-            <Animated.View entering={FadeIn.duration(220)}>{content[t.tab]}</Animated.View>
-          </ScrollView>
-        )}
-        {!wide ? <BottomNav /> : null}
-      </View>
+        </View>
+      ) : t.tab === 'map' ? (
+        <View style={{ flex: 1, marginBottom: navH }}>
+          <MapTab />
+        </View>
+      ) : (
+        scroller
+      )}
+      {!wide ? <BottomNav /> : null}
       <Editors />
     </View>
   );
@@ -194,92 +205,104 @@ function BottomNav() {
   );
 }
 
-function Sidebar() {
+const WIDE_TABS: { key: TripTab; label: string; icon: IconName }[] = [
+  { key: 'overview', label: 'Tổng quan', icon: 'chart' },
+  { key: 'calendar', label: 'Lịch trình', icon: 'calendar' },
+  { key: 'split', label: 'Chia tiền', icon: 'wallet' },
+  { key: 'members', label: 'Nhóm', icon: 'users' },
+];
+
+function TopNav() {
   const t = useTrip();
+  const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
   const { trip } = t;
   const c = coverTheme(trip.cover_color);
+  const roomy = width >= 1180;
+  const people = t.members.map((m) => ({ id: m.user_id, name: m.profile?.display_name ?? '?' }));
+  const active = t.tab === 'map' ? 'calendar' : t.tab;
   return (
-    <View style={[styles.side, { paddingTop: 16 + insets.top }]}>
-      <Pressable accessibilityRole="link" accessibilityLabel="Trang chủ" onPress={() => router.replace('/')}>
-        <Logo size={34} />
-      </Pressable>
-      <Pressable
-        accessibilityRole="button"
-        onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
-        style={styles.backRow}>
-        <Icon name="arrowLeft" size={18} color={colors.muted} />
-        <Text style={{ fontFamily: font.semibold, fontSize: 13, color: colors.muted }}>Tất cả chuyến đi</Text>
-      </Pressable>
-      <View style={styles.sideCover}>
-        <View style={{ height: 64 }}>
+    <View style={[styles.top, { paddingTop: insets.top }]}>
+      <View style={styles.topLeft}>
+        <Pressable accessibilityRole="link" accessibilityLabel="Trang chủ" onPress={() => router.replace('/')}>
+          <Logo size={30} />
+        </Pressable>
+        <View style={styles.topDivider} />
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Tất cả chuyến đi"
+          onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
+          style={({ hovered }) => [styles.topBack, hovered && { backgroundColor: colors.bg }]}>
+          <Icon name="arrowLeft" size={18} color={colors.inkSoft} />
+        </Pressable>
+        <View style={styles.topCover}>
           <TripMotif
             motif={motifFor(trip.destination)}
             light={c.light}
             main={c.main}
             sun={c.sun}
-            width="100%"
-            height={64}
+            width={40}
+            height={40}
           />
-          <PaperPlane size={18} color={c.dark} style={{ position: 'absolute', left: 12, top: 10 }} />
         </View>
-        <View style={{ padding: 14, paddingTop: 10, gap: 2, backgroundColor: palette.purple }}>
-          <Text style={styles.sideStatus}>{tripStatusLine(trip.start_date, trip.end_date)}</Text>
-          <Text style={styles.sideName} numberOfLines={2}>
+        <View style={{ minWidth: 0, flexShrink: 1 }}>
+          <Text style={styles.topName} numberOfLines={1}>
             {trip.name}
           </Text>
-          <Text style={styles.sideDates}>{formatDateRange(trip.start_date, trip.end_date)}</Text>
+          <Text style={styles.topStatus} numberOfLines={1}>
+            {tripStatusLine(trip.start_date, trip.end_date)} · {formatDateRange(trip.start_date, trip.end_date)}
+          </Text>
         </View>
       </View>
-      <View style={{ gap: 4 }}>
-        {TABS.map((x) => {
-          const on = t.tab === x.key;
+
+      <View style={styles.tabs}>
+        {WIDE_TABS.map((x) => {
+          const on = active === x.key;
           return (
             <Pressable
               key={x.key}
               accessibilityRole="tab"
               accessibilityState={{ selected: on }}
               onPress={() => t.setTab(x.key)}
-              style={({ hovered }) => [
-                styles.sideItem,
-                on ? styles.sideItemOn : hovered ? { backgroundColor: colors.bg } : null,
-              ]}>
-              <Icon name={x.icon} size={20} color={on ? '#fff' : colors.inkSoft} />
-              <Text style={[styles.sideText, on && { color: '#fff' }]}>{x.label}</Text>
-              {x.key === 'members' ? (
-                <Text style={[styles.sideCount, on && { color: '#fff' }]}>{t.members.length}</Text>
-              ) : null}
+              style={({ hovered }) => [styles.tab, on ? styles.tabOn : hovered ? { backgroundColor: '#fff' } : null]}>
+              <Icon name={x.icon} size={17} color={on ? '#fff' : colors.inkSoft} strokeWidth={on ? 2.4 : 2} />
+              {roomy || on ? <Text style={[styles.tabText, on && { color: '#fff' }]}>{x.label}</Text> : null}
+              {x.key === 'members' && !on ? <Text style={styles.tabCount}>{t.members.length}</Text> : null}
             </Pressable>
           );
         })}
       </View>
-      {t.canEdit ? (
-        <View style={{ gap: 8, marginTop: 'auto' }}>
-          <Button title="Thêm khoản chi" icon="plus" onPress={() => t.openEditor({ kind: 'expense' })} />
+
+      <View style={styles.topRight}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Nhóm" onPress={() => t.setTab('members')}>
+          <AvatarStack people={people} size={30} ring="#fff" max={4} />
+        </Pressable>
+        {t.canEdit ? (
           <Button
-            title="Lên kế hoạch"
-            icon="calendar"
-            kind="secondary"
-            onPress={() => t.openEditor({ kind: 'activity' })}
+            title="Khoản chi"
+            icon="plus"
+            kind="coral"
+            size="sm"
+            onPress={() => t.openEditor({ kind: 'expense' })}
           />
-        </View>
-      ) : null}
-      {t.canEdit ? (
-        <IconButton
-          icon="settings"
-          label="Sửa thông tin chuyến"
-          bg={colors.bg}
-          size={40}
-          onPress={() => router.push({ pathname: '/trips/new', params: { id: trip.id } })}
-        />
-      ) : null}
+        ) : null}
+        {t.canEdit ? (
+          <IconButton
+            icon="settings"
+            label="Sửa thông tin chuyến"
+            bg={colors.bg}
+            size={38}
+            onPress={() => router.push({ pathname: '/trips/new', params: { id: trip.id } })}
+          />
+        ) : null}
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   static: { width: '100%', maxWidth: 760, alignSelf: 'center', padding: 20, gap: 16 },
-  container: { width: '100%', maxWidth: 780, alignSelf: 'center', paddingHorizontal: 20 },
+  container: { width: '100%', maxWidth: 860, alignSelf: 'center', paddingHorizontal: 20 },
   groupBtn: { backgroundColor: '#fff', borderRadius: 99, paddingVertical: 5, paddingHorizontal: 8, ...shadow.card },
   nav: {
     position: 'absolute',
@@ -306,29 +329,44 @@ const styles = StyleSheet.create({
     transform: [{ rotate: '-6deg' }],
     ...shadow.coral,
   },
-  side: {
-    width: 268,
-    backgroundColor: '#fff',
-    borderRightWidth: 1,
-    borderRightColor: colors.line,
-    paddingHorizontal: 16,
-    paddingBottom: 20,
-    gap: 16,
-  },
-  backRow: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 32 },
-  sideCover: { borderRadius: radius.lg, overflow: 'hidden', ...shadow.purple },
-  sideStatus: { fontFamily: font.extrabold, fontSize: 11, letterSpacing: 0.4, color: palette.purpleMist },
-  sideName: { fontFamily: font.extrabold, fontSize: 20, lineHeight: 25, color: '#fff' },
-  sideDates: { fontFamily: font.semibold, fontSize: 12, color: 'rgba(255,255,255,0.9)' },
-  sideItem: {
+  top: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
-    minHeight: 46,
-    paddingHorizontal: 12,
+    gap: 16,
+    minHeight: 68,
+    paddingHorizontal: 20,
+    backgroundColor: '#fff',
+    borderBottomWidth: 1,
+    borderBottomColor: colors.line,
+    zIndex: 10,
+  },
+  topLeft: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12, minWidth: 0 },
+  topDivider: { width: 1, height: 28, backgroundColor: colors.line },
+  topBack: { width: 36, height: 36, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  topCover: { width: 40, height: 40, borderRadius: 12, overflow: 'hidden' },
+  topName: { fontFamily: font.extrabold, fontSize: 15, color: colors.ink },
+  topStatus: { fontFamily: font.semibold, fontSize: 12, color: colors.muted },
+  tabs: { flexDirection: 'row', gap: 4, backgroundColor: colors.bg, borderRadius: 16, padding: 4 },
+  tab: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 7,
+    minHeight: 40,
+    paddingHorizontal: 14,
     borderRadius: 12,
   },
-  sideItemOn: { backgroundColor: palette.purple },
-  sideText: { flex: 1, fontFamily: font.bold, fontSize: 14, color: colors.inkSoft },
-  sideCount: { fontFamily: font.bold, fontSize: 12, color: colors.muted },
+  tabOn: { backgroundColor: palette.purple, boxShadow: '0 6px 14px rgba(91,61,245,0.32)' },
+  tabText: { fontFamily: font.bold, fontSize: 14, color: colors.inkSoft },
+  tabCount: { fontFamily: font.bold, fontSize: 11, color: colors.muted },
+  topRight: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'flex-end', gap: 12 },
+  split: { flex: 1, flexDirection: 'row', gap: 16, padding: 16, paddingBottom: 16 },
+  splitLeft: { flex: 1, minWidth: 460, maxWidth: 780 },
+  splitScroll: { paddingBottom: 40, paddingHorizontal: 4, paddingTop: 4 },
+  splitMap: {
+    flex: 1.05,
+    borderRadius: 24,
+    overflow: 'hidden',
+    backgroundColor: '#E4EDE0',
+    ...shadow.card,
+  },
 });

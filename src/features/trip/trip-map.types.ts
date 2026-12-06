@@ -20,7 +20,15 @@ export type TripMapProps = {
   onPreview: (id: string) => void;
   /** Visible area as [west, south, east, north], reported after the map stops moving. */
   onViewChange?: (box: [number, number, number, number]) => void;
+  /**
+   * The day in focus: its places stand out, the rest fade. `route` is the
+   * day's stops in visiting order (numbered and joined by a line); `ids` also
+   * holds the night's stay. Null shows every pin as usual.
+   */
+  highlight?: MapHighlight | null;
 };
+
+export type MapHighlight = { key: string; route: string[]; ids: string[] };
 
 export type MapPreview = {
   id: string;
@@ -36,4 +44,5 @@ export const pinColors = {
   wish: '#FF6B4A',
   preview: '#FF6B4A',
   stay: '#5B3DF5',
+  route: '#5B3DF5',
 };

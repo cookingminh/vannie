@@ -16,7 +16,7 @@ import type { Activity, Category, Expense, Place, PlaceKind, TripInvite, TripMem
 
 /** What the shared editor sheets can open with. */
 export type Editor = (
-  | { kind: 'activity'; activity?: Activity; day?: string; placeId?: string; start?: string }
+  | { kind: 'activity'; activity?: Activity; day?: string; placeId?: string; start?: string; end?: string }
   | { kind: 'expense'; expense?: Expense; activity?: Activity; day?: string; planned?: boolean }
   | { kind: 'place'; place?: Place; lat?: number; lng?: number; name?: string; address?: string; placeKind?: PlaceKind }
   | { kind: 'budget' }
@@ -56,6 +56,9 @@ type TripData = TripContents & {
   clearFocus: () => void;
   calendarDay: string | null;
   showDay: (day: string) => void;
+  /** The day picked in the calendar; the map highlights that day's places. Null = whole trip. */
+  focusDay: string | null;
+  setFocusDay: (day: string | null) => void;
 };
 
 const Ctx = createContext<TripData | null>(null);
@@ -94,6 +97,7 @@ export function TripProvider({
   const [tab, setTabState] = useState<TripTab>(initialTab);
   const [focusPlaceId, setFocusPlaceId] = useState<string | null>(null);
   const [calendarDay, setCalendarDay] = useState<string | null>(null);
+  const [focusDay, setFocusDay] = useState<string | null>(null);
   const urlCache = useRef<Record<string, string>>({});
 
   const load = useCallback(async () => {
@@ -220,8 +224,10 @@ export function TripProvider({
         setCalendarDay(day);
         setTab('calendar');
       },
+      focusDay,
+      setFocusDay,
     };
-  }, [state, me, editor, tab, setTab, focusPlaceId, calendarDay, load]);
+  }, [state, me, editor, tab, setTab, focusPlaceId, calendarDay, focusDay, load]);
 
   if (!value) {
     if (state.status === 'ready') return null;

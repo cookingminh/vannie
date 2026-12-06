@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View, type ViewStyle } from 'react-native';
-import Animated, { FadeIn, FadeInDown, FadeInUp, ZoomIn } from 'react-native-reanimated';
+import Animated, { FadeIn, FadeInDown, ZoomIn } from 'react-native-reanimated';
 
 import { PaperPlane } from '@/components/brand';
 import { Icon, type IconName } from '@/components/icon';
@@ -73,9 +73,20 @@ export function CalendarTab() {
     );
   }
 
-  const openDay = (d: string) => {
+  // The map highlights the day in focus: the open day in Day mode, a picked
+  // column in Week mode, nothing in Journey and Month.
+  const pickDay = (d: string) => {
     setDay(d);
+    t.setFocusDay(d);
+  };
+  const openDay = (d: string) => {
+    pickDay(d);
     setMode('day');
+  };
+  const changeMode = (m: Mode) => {
+    setMode(m);
+    if (m === 'day') t.setFocusDay(day);
+    else if (m !== 'week') t.setFocusDay(null);
   };
   const first = t.days[0];
   const last = t.days[t.days.length - 1];
@@ -89,14 +100,14 @@ export function CalendarTab() {
             {t.days.length} ngày · {dayShort(first)} – {dayShort(last)} · {t.activities.length} hoạt động
           </Text>
         </View>
-        <ModeSwitch value={mode} onChange={setMode} wide={wide} />
+        <ModeSwitch value={mode} onChange={changeMode} wide={wide} />
       </View>
       {mode === 'journey' ? (
         <JourneyView onOpenDay={openDay} />
       ) : mode === 'day' ? (
-        <DayView day={day} setDay={setDay} wide={wide} />
+        <DayView day={day} setDay={pickDay} wide={wide} />
       ) : mode === 'week' ? (
-        <WeekView open={openDay} wide={wide} />
+        <WeekView open={openDay} />
       ) : (
         <MonthView selected={day} open={openDay} wide={wide} />
       )}
@@ -260,7 +271,7 @@ function DayView({ day, setDay, wide }: { day: string; setDay: (d: string) => vo
   return (
     <Animated.View entering={FadeIn.duration(250)} style={{ gap: 14 }}>
       <DayStrip days={t.days} selected={day} today={today} onPick={setDay} />
-      <Animated.View key={day} entering={FadeInDown.duration(320)} style={{ gap: 14 }}>
+      <View style={{ gap: 14 }}>
         <DayHero
           day={day}
           index={idx}
@@ -288,7 +299,7 @@ function DayView({ day, setDay, wide }: { day: string; setDay: (d: string) => vo
             {mix}
           </>
         )}
-      </Animated.View>
+      </View>
     </Animated.View>
   );
 }
@@ -489,22 +500,22 @@ function NextUp({ timed, now }: { timed: Activity[]; now: number }) {
         accessibilityRole="button"
         onPress={() => t.openEditor({ kind: 'activity', activity: a })}
         style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-      <View style={[styles.nextIcon, { backgroundColor: live ? '#fff' : palette.coral }]}>
-        <Icon name={c.icon} size={18} color={live ? palette.coral : '#fff'} />
-      </View>
-      <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
-        <Text style={[styles.nextEyebrow, live && { color: '#FFE8E1' }]}>
-          {live ? 'Đang diễn ra' : `Tiếp theo · còn ${wh ? `${wh} giờ ` : ''}${wait % 60} phút`}
-        </Text>
-        <Text style={[styles.nextTitle, live && { color: '#fff' }]} numberOfLines={1}>
-          {a.title}
-        </Text>
-        <Text style={[styles.nextSub, live && { color: '#FFE8E1' }]} numberOfLines={1}>
-          {hhmm(a.start_time)}
-          {a.end_time ? `–${hhmm(a.end_time)}` : ''}
-          {place ? ` · ${place.name}` : ''}
-        </Text>
-      </View>
+        <View style={[styles.nextIcon, { backgroundColor: live ? '#fff' : palette.coral }]}>
+          <Icon name={c.icon} size={18} color={live ? palette.coral : '#fff'} />
+        </View>
+        <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
+          <Text style={[styles.nextEyebrow, live && { color: '#FFE8E1' }]}>
+            {live ? 'Đang diễn ra' : `Tiếp theo · còn ${wh ? `${wh} giờ ` : ''}${wait % 60} phút`}
+          </Text>
+          <Text style={[styles.nextTitle, live && { color: '#fff' }]} numberOfLines={1}>
+            {a.title}
+          </Text>
+          <Text style={[styles.nextSub, live && { color: '#FFE8E1' }]} numberOfLines={1}>
+            {hhmm(a.start_time)}
+            {a.end_time ? `–${hhmm(a.end_time)}` : ''}
+            {place ? ` · ${place.name}` : ''}
+          </Text>
+        </View>
       </Pressable>
       {place ? (
         <Pressable
@@ -616,9 +627,7 @@ function HourGrid({ day, timed, now }: { day: string; timed: Activity[]; now: nu
       <View style={styles.cardHead}>
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={styles.cardTitle}>Theo giờ</Text>
-          <Text style={styles.cardHint}>
-            {t.canEdit ? 'Chạm giờ trống để thêm' : 'Chạm hoạt động để xem'}
-          </Text>
+          <Text style={styles.cardHint}>{t.canEdit ? 'Chạm giờ trống để thêm' : 'Chạm hoạt động để xem'}</Text>
         </View>
         {t.canEdit ? (
           <Pressable
@@ -632,13 +641,13 @@ function HourGrid({ day, timed, now }: { day: string; timed: Activity[]; now: nu
       </View>
 
       {timed.length === 0 ? (
-        <Animated.View entering={FadeInUp} style={styles.emptyDay}>
+        <View style={styles.emptyDay}>
           <View style={styles.emptyIcon}>
             <Icon name="sun" size={26} color={palette.sunDark} />
           </View>
           <Text style={styles.emptyTitle}>Một ngày tự do</Text>
           <Text style={styles.emptyText}>Chưa có hoạt động nào được xếp giờ.</Text>
-        </Animated.View>
+        </View>
       ) : (
         <View
           style={{ height, position: 'relative', marginTop: 12, marginBottom: 4 }}
@@ -696,7 +705,7 @@ function HourGrid({ day, timed, now }: { day: string; timed: Activity[]; now: nu
             : null}
 
           {width > 0
-            ? timed.map((a, idx) => {
+            ? timed.map((a) => {
                 const st = toMin(a.start_time)!;
                 const en = Math.max(toMin(a.end_time) ?? st + 60, st + 30);
                 const ln = L[a.id];
@@ -710,9 +719,8 @@ function HourGrid({ day, timed, now }: { day: string; timed: Activity[]; now: nu
                 const live = day === today && now >= st && now < en;
                 const narrow = colW < 160;
                 return (
-                  <Animated.View
+                  <View
                     key={a.id}
-                    entering={FadeInDown.delay(idx * 45).duration(380)}
                     style={{
                       position: 'absolute',
                       left: GUTTER + colW * ln.lane,
@@ -756,9 +764,7 @@ function HourGrid({ day, timed, now }: { day: string; timed: Activity[]; now: nu
                           <Text
                             style={[
                               styles.blockMoney,
-                              done
-                                ? { color: c.color }
-                                : { color: palette.sunDark, backgroundColor: palette.sunLight },
+                              done ? { color: c.color } : { color: palette.sunDark, backgroundColor: palette.sunLight },
                             ]}
                             numberOfLines={1}>
                             {done ? formatMoneyShort(actual) : a.est_cost ? `~${formatMoneyShort(a.est_cost)}` : 'Free'}
@@ -778,7 +784,7 @@ function HourGrid({ day, timed, now }: { day: string; timed: Activity[]; now: nu
                         </Text>
                       ) : null}
                     </Pressable>
-                  </Animated.View>
+                  </View>
                 );
               })
             : null}
@@ -797,30 +803,38 @@ function HourGrid({ day, timed, now }: { day: string; timed: Activity[]; now: nu
 
 /* ------------------------------------------------------------------ week */
 
-function WeekView({ open, wide }: { open: (d: string) => void; wide: boolean }) {
+const SPX = 22; // px per 30-minute slot in the week grid
+const WGUT = 46;
+
+type Sel = { col: number; a: number; b: number };
+type HostRef = ComponentRef<typeof View>;
+
+function WeekView({ open }: { open: (d: string) => void }) {
   const t = useTrip();
   const info = useDayInfo();
   const today = todayISO();
-  const now = useNow();
   const pages = Math.ceil(t.days.length / 7);
-  const startPage = Math.max(0, Math.floor(Math.max(0, t.days.indexOf(today)) / 7));
+  const startPage = Math.max(0, Math.floor(Math.max(0, t.days.indexOf(t.focusDay ?? today)) / 7));
   const [page, setPage] = useState(startPage);
   const days = t.days.slice(page * 7, page * 7 + 7);
   const infos = days.map((d) => info(d));
-  const acts = infos.flatMap((x) => x.timed);
-  const r = hourRange(acts, 8, 21);
-  const H0 = Math.floor(r.h0 / 3) * 3;
-  const H1 = Math.min(24, Math.ceil(r.h1 / 3) * 3);
-  const ticks = Array.from({ length: (H1 - H0) / 3 + 1 }, (_, i) => H0 + i * 3);
-  const pos = (m: number) => `${((m - H0 * 60) / ((H1 - H0) * 60)) * 100}%` as const;
   const maxMoney = Math.max(1, ...infos.map((x) => Math.max(x.est, x.spent)));
   const weekEst = infos.reduce((s, x) => s + x.est, 0);
   const weekSpent = infos.reduce((s, x) => s + x.spent, 0);
-  const used = new Set(acts.map((a) => a.category));
-  const busiest = days.reduce((b, d, i) => (infos[i].acts.length > infos[days.indexOf(b)].acts.length ? d : b), days[0]);
-  const priciest = days.reduce((b, d, i) => (Math.max(infos[i].spent, infos[i].est) > Math.max(infos[days.indexOf(b)].spent, infos[days.indexOf(b)].est) ? d : b), days[0]);
+  const busiest = days.reduce(
+    (b, d, i) => (infos[i].acts.length > infos[days.indexOf(b)].acts.length ? d : b),
+    days[0],
+  );
+  const priciest = days.reduce(
+    (b, d, i) =>
+      Math.max(infos[i].spent, infos[i].est) > Math.max(infos[days.indexOf(b)].spent, infos[days.indexOf(b)].est)
+        ? d
+        : b,
+    days[0],
+  );
   const bi = infos[days.indexOf(busiest)];
   const pi = infos[days.indexOf(priciest)];
+  const used = new Set(infos.flatMap((x) => x.timed.map((a) => a.category)));
 
   const tiles = (
     <View style={styles.tiles}>
@@ -880,15 +894,13 @@ function WeekView({ open, wide }: { open: (d: string) => void; wide: boolean }) 
                 {formatMoneyShort(x.spent || x.est)}
               </Text>
               <View style={styles.chartBars}>
-                <Animated.View
-                  entering={FadeInUp.delay(i * 50).duration(420)}
+                <View
                   style={[
                     styles.chartBar,
                     { height: `${Math.max(4, (x.est / maxMoney) * 100)}%`, backgroundColor: '#D8D2FF' },
                   ]}
                 />
-                <Animated.View
-                  entering={FadeInUp.delay(80 + i * 50).duration(420)}
+                <View
                   style={[
                     styles.chartBar,
                     {
@@ -914,137 +926,391 @@ function WeekView({ open, wide }: { open: (d: string) => void; wide: boolean }) 
     </View>
   );
 
-  const rhythm = (
-    <View style={styles.card}>
-      <View style={{ gap: 2 }}>
-        <Text style={styles.cardTitle}>Nhịp từng ngày</Text>
-        <Text style={styles.cardHint}>Mỗi dải là một ngày. Chạm để xem chi tiết theo giờ.</Text>
-      </View>
-      <View style={{ flexDirection: 'row', marginTop: 4 }}>
-        <View style={{ width: 54 }} />
-        <View style={{ flex: 1, height: 14, position: 'relative' }}>
-          {ticks.map((h) => (
-            <Text key={h} style={[styles.tick, { left: pos(h * 60) }]}>
-              {String(h).padStart(2, '0')}
-            </Text>
-          ))}
+  return (
+    <Animated.View entering={FadeIn.duration(250)} style={{ gap: 14 }}>
+      <View style={styles.pager}>
+        <PagerBtn icon="chevronLeft" label="Tuần trước" disabled={page === 0} onPress={() => setPage(page - 1)} />
+        <View style={{ flex: 1, alignItems: 'center' }}>
+          <Text style={styles.pagerText}>
+            {dayShort(days[0])} – {dayShort(days[days.length - 1])}
+          </Text>
+          <Text style={styles.cardHint}>
+            {pages > 1 ? `Tuần ${page + 1}/${pages} của chuyến` : `${days.length} ngày của chuyến`}
+          </Text>
         </View>
+        <PagerBtn icon="chevronRight" label="Tuần sau" disabled={page >= pages - 1} onPress={() => setPage(page + 1)} />
       </View>
-      <View style={{ gap: 8 }}>
-        {days.map((d, i) => {
-          const x = infos[i];
-          const isToday = d === today;
-          return (
-            <Animated.View key={d} entering={FadeInDown.delay(i * 45).duration(360)}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={dayLabel(d)}
-                onPress={() => open(d)}
-                style={({ pressed }) => [styles.weekRow, pressed && { backgroundColor: palette.purpleLight }]}>
-                <View
-                  style={[
-                    styles.weekBadge,
-                    d < today && { backgroundColor: palette.purpleLight },
-                    isToday && { backgroundColor: palette.coral },
-                  ]}>
-                  <Text style={[styles.weekBadgeDow, isToday && { color: '#fff' }]}>{dow(d)}</Text>
-                  <Text style={[styles.weekBadgeNum, isToday && { color: '#fff' }]}>
-                    {parseISODate(d).getDate()}
-                  </Text>
-                </View>
-                <View style={{ flex: 1, minWidth: 0, gap: 5 }}>
-                  <View style={styles.track}>
-                    {ticks.slice(1, -1).map((h) => (
-                      <View key={h} style={[styles.trackTick, { left: pos(h * 60) }]} />
-                    ))}
-                    {x.timed.map((a) => {
-                      const s = toMin(a.start_time)!;
-                      const e = Math.max(toMin(a.end_time) ?? s + 60, s + 20);
-                      const done = t.actualByActivity.has(a.id);
-                      return (
-                        <View
-                          key={a.id}
-                          style={[
-                            styles.seg,
-                            {
-                              left: pos(Math.max(s, H0 * 60)),
-                              width: `${((Math.min(e, H1 * 60) - Math.max(s, H0 * 60)) / ((H1 - H0) * 60)) * 100}%`,
-                            },
-                            done
-                              ? { backgroundColor: vivid(a.category) }
-                              : {
-                                  backgroundColor: '#fff',
-                                  borderWidth: 1.5,
-                                  borderStyle: 'dashed',
-                                  borderColor: vivid(a.category),
-                                },
-                          ]}>
-                          <Icon
-                            name={CATEGORIES[a.category].icon}
-                            size={11}
-                            color={done ? '#fff' : CATEGORIES[a.category].color}
-                          />
-                        </View>
-                      );
-                    })}
-                    {isToday && now >= H0 * 60 && now <= H1 * 60 ? (
-                      <View style={[styles.trackNow, { left: pos(now) }]} />
-                    ) : null}
-                  </View>
-                  <Text style={styles.weekLine} numberOfLines={1}>
-                    {x.acts.length ? (
-                      <>
-                        <Text style={{ fontFamily: font.bold, color: colors.ink }}>{x.acts.length} hoạt động</Text>
-                        {x.places.length ? ` · ${x.places.slice(0, 3).join(', ')}` : ''}
-                      </>
-                    ) : (
-                      'Ngày tự do'
-                    )}
-                  </Text>
-                </View>
-              </Pressable>
-            </Animated.View>
-          );
-        })}
-      </View>
+      <WeekGrid days={days} infos={infos} open={open} />
       <View style={styles.legendRow}>
         {CATEGORY_ORDER.filter((k) => used.has(k)).map((k) => (
           <Legend key={k} swatch={vivid(k)} label={CATEGORIES[k].name} />
         ))}
         <Legend swatch="#fff" dashed label="Chưa chi" />
       </View>
-    </View>
+      {tiles}
+      {chart}
+    </Animated.View>
   );
+}
+
+/**
+ * Days as columns, time running down in 30-minute slots. Drag over empty
+ * slots (tap on touch screens) to pick a time range and plan it.
+ */
+function WeekGrid({ days, infos, open }: { days: string[]; infos: DayInfo[]; open: (d: string) => void }) {
+  const t = useTrip();
+  const today = todayISO();
+  const now = useNow();
+  const { h0, h1 } = hourRange(
+    infos.flatMap((x) => x.timed),
+    7,
+    22,
+  );
+  const n = days.length;
+  const slots = (h1 - h0) * 2;
+  const height = slots * SPX;
+  const [width, setWidth] = useState(0);
+  const colW = width > 0 ? (width - WGUT) / n : 0;
+  const [sel, setSel] = useState<Sel | null>(null);
+  const [hover, setHover] = useState<{ col: number; slot: number } | null>(null);
+  const body = useRef<HostRef>(null);
+  const timeOf = (slot: number) => fromMin(Math.min(h0 * 60 + slot * 30, 23 * 60 + 59));
+  const dayKey = days.join(',');
+  const { canEdit, openEditor } = t;
+
+  // Web: mouse drag selects a range; a tap (touch or pen) picks one hour.
+  useEffect(() => {
+    if (Platform.OS !== 'web' || !canEdit) return;
+    const el = body.current as unknown as HTMLElement | null;
+    if (!el) return;
+    const list = dayKey.split(',');
+    const at = (e: PointerEvent, clamp = false) => {
+      const r = el.getBoundingClientRect();
+      const x = e.clientX - r.left;
+      const y = e.clientY - r.top;
+      if (!clamp && (x < WGUT || x > r.width || y < 0 || y >= r.height)) return null;
+      return {
+        col: Math.max(0, Math.min(list.length - 1, Math.floor(((x - WGUT) / (r.width - WGUT)) * list.length))),
+        slot: Math.max(0, Math.min(slots - 1, Math.floor(y / SPX))),
+      };
+    };
+    const finish = (s: Sel) => {
+      const lo = Math.min(s.a, s.b);
+      const hi = Math.max(s.a, s.b) + 1;
+      setSel(null);
+      openEditor({ kind: 'activity', day: list[s.col], start: timeOf(lo), end: timeOf(hi) });
+    };
+    let drag: Sel | null = null;
+    let touch = false;
+    let y0 = 0;
+    const onDown = (e: PointerEvent) => {
+      if (e.button !== 0 || (e.target as HTMLElement).closest('[role="button"]')) return;
+      const p = at(e);
+      if (!p) return;
+      touch = e.pointerType !== 'mouse';
+      y0 = e.clientY;
+      drag = { col: p.col, a: p.slot, b: p.slot };
+      if (!touch) {
+        e.preventDefault();
+        setHover(null);
+        setSel(drag);
+      }
+    };
+    const onMove = (e: PointerEvent) => {
+      if (!drag) {
+        if (e.pointerType !== 'mouse') return;
+        const p = (e.target as HTMLElement).closest?.('[role="button"]') ? null : at(e);
+        setHover((h) => (p ? (h && h.col === p.col && h.slot === p.slot ? h : p) : null));
+        return;
+      }
+      if (touch) {
+        if (Math.abs(e.clientY - y0) > 8) drag = null; // it's a scroll
+        return;
+      }
+      const p = at(e, true)!;
+      if (p.slot !== drag.b) {
+        drag = { ...drag, b: p.slot };
+        setSel(drag);
+      }
+    };
+    const onUp = () => {
+      if (!drag) return;
+      const s = touch ? { ...drag, b: Math.min(slots - 1, drag.a + 1) } : drag;
+      drag = null;
+      finish(s);
+    };
+    const onCancel = () => {
+      drag = null;
+      setSel(null);
+    };
+    el.addEventListener('pointerdown', onDown);
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onCancel);
+    return () => {
+      el.removeEventListener('pointerdown', onDown);
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      window.removeEventListener('pointercancel', onCancel);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [dayKey, h0, slots, canEdit, openEditor]);
+
+  const box = (s: Sel) => {
+    const lo = Math.min(s.a, s.b);
+    const hi = Math.max(s.a, s.b) + 1;
+    return { lo, hi, left: WGUT + s.col * colW + 2, width: colW - 4, top: lo * SPX, height: (hi - lo) * SPX };
+  };
+  const focus = t.focusDay;
 
   return (
-    <Animated.View entering={FadeIn.duration(250)} style={{ gap: 14 }}>
-      {pages > 1 ? (
-        <View style={styles.pager}>
-          <PagerBtn icon="chevronLeft" label="Tuần trước" disabled={page === 0} onPress={() => setPage(page - 1)} />
-          <Text style={styles.pagerText}>
-            Tuần {page + 1}/{pages} · {dayShort(days[0])} – {dayShort(days[days.length - 1])}
+    <View style={[styles.card, { padding: 10, paddingTop: 12, gap: 6 }]}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 4 }}>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={styles.cardTitle}>Theo giờ</Text>
+          <Text style={styles.cardHint} numberOfLines={2}>
+            {canEdit
+              ? Platform.OS === 'web'
+                ? 'Kéo (hoặc chạm) ô trống để chọn khung giờ, mỗi ô 30 phút. Chạm tên ngày để xem trên bản đồ.'
+                : 'Chạm ô trống để lên kế hoạch. Chạm tên ngày để xem trên bản đồ.'
+              : 'Chạm tên ngày để xem trên bản đồ.'}
           </Text>
-          <PagerBtn
-            icon="chevronRight"
-            label="Tuần sau"
-            disabled={page === pages - 1}
-            onPress={() => setPage(page + 1)}
-          />
+        </View>
+      </View>
+
+      {/* Day headers */}
+      <View style={{ flexDirection: 'row' }}>
+        <View style={{ width: WGUT }} />
+        {days.map((d, i) => {
+          const isToday = d === today;
+          const on = focus === d;
+          const x = infos[i];
+          return (
+            <Pressable
+              key={d}
+              accessibilityRole="button"
+              accessibilityState={{ selected: on }}
+              accessibilityLabel={`${dayLabel(d)}, ${x.acts.length} hoạt động`}
+              onPress={() => t.setFocusDay(on ? null : d)}
+              onLongPress={() => open(d)}
+              style={({ hovered, pressed }) => [
+                styles.wkHead,
+                on && styles.wkHeadOn,
+                !on && (hovered || pressed) ? { backgroundColor: '#F6F4FF' } : null,
+              ]}>
+              <Text style={[styles.wkDow, on && { color: palette.purpleDark }]}>{dow(d)}</Text>
+              <View style={[styles.wkNum, isToday && { backgroundColor: palette.coral }]}>
+                <Text style={[styles.wkNumText, isToday && { color: '#fff' }]}>{parseISODate(d).getDate()}</Text>
+              </View>
+              <View style={styles.wkDots}>
+                {x.acts.slice(0, 4).map((a) => (
+                  <View
+                    key={a.id}
+                    style={[styles.ticketDot, { width: 4, height: 4, backgroundColor: vivid(a.category) }]}
+                  />
+                ))}
+              </View>
+            </Pressable>
+          );
+        })}
+      </View>
+
+      {focus && days.includes(focus) ? (
+        <View style={styles.wkFocus}>
+          <View style={styles.wkFocusDot} />
+          <Text style={styles.wkFocusText} numberOfLines={1}>
+            Ngày {t.days.indexOf(focus) + 1} · {dayLabel(focus)} đang nổi bật trên bản đồ
+          </Text>
+          <Text accessibilityRole="link" onPress={() => open(focus)} style={styles.wkFocusLink}>
+            Mở ngày
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Bỏ chọn ngày"
+            hitSlop={8}
+            onPress={() => t.setFocusDay(null)}>
+            <Icon name="x" size={14} color={palette.purpleDark} strokeWidth={2.6} />
+          </Pressable>
         </View>
       ) : null}
-      {tiles}
-      {wide ? (
-        <View style={{ flexDirection: 'row', gap: 14, alignItems: 'flex-start' }}>
-          <View style={{ flex: 1.6, minWidth: 0 }}>{rhythm}</View>
-          <View style={{ flex: 1, minWidth: 0 }}>{chart}</View>
-        </View>
-      ) : (
-        <>
-          {rhythm}
-          {chart}
-        </>
-      )}
-    </Animated.View>
+
+      {/* Grid */}
+      <View
+        ref={body}
+        onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
+        style={[
+          { height, position: 'relative', marginTop: 4 },
+          Platform.OS === 'web'
+            ? ({ userSelect: 'none', cursor: canEdit ? 'crosshair' : 'default' } as ViewStyle)
+            : null,
+        ]}
+        onPointerLeave={() => setHover(null)}>
+        {Platform.OS !== 'web' && canEdit && colW > 0 ? (
+          <Pressable
+            accessibilityLabel="Chọn giờ để lên kế hoạch"
+            style={StyleSheet.absoluteFill}
+            onPress={(e) => {
+              const { locationX: x, locationY: y } = e.nativeEvent;
+              if (x < WGUT) return;
+              const col = Math.min(n - 1, Math.floor((x - WGUT) / colW));
+              const slot = Math.max(0, Math.min(slots - 2, Math.floor(y / SPX)));
+              openEditor({ kind: 'activity', day: days[col], start: timeOf(slot), end: timeOf(slot + 2) });
+            }}
+          />
+        ) : null}
+
+        {/* night tint */}
+        {Array.from({ length: h1 - h0 }, (_, i) => h0 + i)
+          .filter((h) => h < 6 || h >= 18)
+          .map((h) => (
+            <View
+              key={`n${h}`}
+              pointerEvents="none"
+              style={[styles.wkNight, { top: (h - h0) * 2 * SPX, height: 2 * SPX }]}
+            />
+          ))}
+
+        {/* focus + today columns */}
+        {colW > 0
+          ? days.map((d, i) =>
+              d === focus || d === today ? (
+                <View
+                  key={`c${d}`}
+                  pointerEvents="none"
+                  style={[
+                    styles.wkColTint,
+                    { left: WGUT + i * colW, width: colW },
+                    d === focus
+                      ? { backgroundColor: 'rgba(91,61,245,0.07)' }
+                      : { backgroundColor: 'rgba(255,107,74,0.05)' },
+                  ]}
+                />
+              ) : null,
+            )
+          : null}
+
+        {/* slot lines + hour labels */}
+        {Array.from({ length: slots + 1 }, (_, s) => (
+          <View
+            key={`l${s}`}
+            pointerEvents="none"
+            style={[styles.wkLine, { top: s * SPX }, s % 2 ? styles.wkHalf : null]}
+          />
+        ))}
+        {Array.from({ length: h1 - h0 + 1 }, (_, i) => h0 + i).map((h) => (
+          <Text
+            key={`h${h}`}
+            pointerEvents="none"
+            style={[styles.wkHour, { top: (h - h0) * 2 * SPX - 7 }, (h < 6 || h >= 18) && { color: '#8C84D6' }]}>
+            {String(h % 24).padStart(2, '0')}:00
+          </Text>
+        ))}
+
+        {/* column separators */}
+        {colW > 0
+          ? days.map((d, i) => (
+              <View key={`s${d}`} pointerEvents="none" style={[styles.wkSep, { left: WGUT + i * colW }]} />
+            ))
+          : null}
+
+        {/* hover ghost */}
+        {hover && !sel && colW > 0 ? (
+          <View
+            pointerEvents="none"
+            style={[
+              styles.wkGhost,
+              { left: WGUT + hover.col * colW + 2, width: colW - 4, top: hover.slot * SPX + 1, height: SPX - 2 },
+            ]}>
+            <Text style={styles.wkGhostText} numberOfLines={1}>
+              + {timeOf(hover.slot)}
+            </Text>
+          </View>
+        ) : null}
+
+        {/* activities */}
+        {colW > 0
+          ? days.flatMap((d, i) => {
+              const L = lanes(infos[i].timed);
+              return infos[i].timed.map((a) => {
+                const st = toMin(a.start_time)!;
+                const en = Math.max(toMin(a.end_time) ?? st + 60, st + 30);
+                const ln = L[a.id];
+                const w = colW / ln.n;
+                const c = CATEGORIES[a.category];
+                const done = t.actualByActivity.has(a.id);
+                const h = Math.max(SPX - 2, ((en - st) / 30) * SPX - 2);
+                const dim = focus != null && focus !== d;
+                return (
+                  <Pressable
+                    key={a.id}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${dayLabel(d)} ${hhmm(a.start_time)} ${a.title}`}
+                    onPress={() => t.openEditor({ kind: 'activity', activity: a })}
+                    style={({ hovered, pressed }) => [
+                      styles.wkBlock,
+                      {
+                        left: WGUT + i * colW + ln.lane * w + 2,
+                        width: w - 4,
+                        top: ((st - h0 * 60) / 30) * SPX + 1,
+                        height: h,
+                        backgroundColor: c.bg,
+                        borderColor: done ? c.bg : `${vivid(a.category)}99`,
+                        borderStyle: done ? 'solid' : 'dashed',
+                        opacity: dim ? 0.45 : 1,
+                      },
+                      (hovered || pressed) && { boxShadow: '0 6px 14px rgba(30,24,80,0.18)', zIndex: 3 },
+                    ]}>
+                    <View style={[styles.stripe, { width: 3, backgroundColor: vivid(a.category) }]} />
+                    <Text style={styles.wkBlockTitle} numberOfLines={h > 60 ? 3 : h > 40 ? 2 : 1}>
+                      {a.title}
+                    </Text>
+                    {h > 34 && w > 50 ? (
+                      <Text style={[styles.wkBlockTime, { color: c.color }]} numberOfLines={1}>
+                        {hhmm(a.start_time)}
+                        {a.end_time && w >= 96 ? `–${hhmm(a.end_time)}` : ''}
+                      </Text>
+                    ) : null}
+                  </Pressable>
+                );
+              });
+            })
+          : null}
+
+        {/* selection */}
+        {sel && colW > 0
+          ? (() => {
+              const b = box(sel);
+              return (
+                <View
+                  pointerEvents="none"
+                  style={[styles.wkSel, { left: b.left, width: b.width, top: b.top, height: b.height }]}>
+                  <Text style={styles.wkSelText} numberOfLines={2}>
+                    {timeOf(b.lo)} – {timeOf(b.hi)}
+                  </Text>
+                </View>
+              );
+            })()
+          : null}
+
+        {/* now */}
+        {colW > 0 && days.includes(today) && now >= h0 * 60 && now <= h1 * 60 ? (
+          <>
+            <View
+              pointerEvents="none"
+              style={[styles.wkNow, { top: ((now - h0 * 60) / 30) * SPX, left: WGUT, right: 0, opacity: 0.3 }]}
+            />
+            <View
+              pointerEvents="none"
+              style={[
+                styles.wkNow,
+                { top: ((now - h0 * 60) / 30) * SPX, left: WGUT + days.indexOf(today) * colW, width: colW },
+              ]}>
+              <View style={[styles.nowDot, { left: -5 }]} />
+            </View>
+          </>
+        ) : null}
+      </View>
+    </View>
   );
 }
 
@@ -1308,9 +1574,8 @@ function MonthView({ selected, open, wide }: { selected: string; open: (d: strin
         </>
       )}
       <Text style={styles.footNote}>
-        Cả chuyến dự kiến{' '}
-        <Text style={styles.b}>{formatMoney(t.activities.reduce((s, a) => s + a.est_cost, 0))}</Text> · đã chi{' '}
-        <Text style={styles.b}>{formatMoney(t.spentTotal)}</Text>
+        Cả chuyến dự kiến <Text style={styles.b}>{formatMoney(t.activities.reduce((s, a) => s + a.est_cost, 0))}</Text>{' '}
+        · đã chi <Text style={styles.b}>{formatMoney(t.spentTotal)}</Text>
       </Text>
     </Animated.View>
   );
@@ -1319,6 +1584,71 @@ function MonthView({ selected, open, wide }: { selected: string; open: (d: strin
 /* ------------------------------------------------------------------ styles */
 
 const styles = StyleSheet.create({
+  wkHead: { flex: 1, minWidth: 0, alignItems: 'center', gap: 3, paddingVertical: 6, borderRadius: 14 },
+  wkHeadOn: { backgroundColor: palette.purpleLight },
+  wkDow: { fontFamily: font.bold, fontSize: 11, color: colors.muted },
+  wkNum: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
+  wkNumText: { fontFamily: font.extrabold, fontSize: 17, color: colors.ink },
+  wkDots: { flexDirection: 'row', gap: 2, height: 4 },
+  wkFocus: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: palette.purpleLight,
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+  },
+  wkFocusDot: { width: 8, height: 8, borderRadius: 4, backgroundColor: palette.purple },
+  wkFocusText: { flex: 1, fontFamily: font.bold, fontSize: 12, color: palette.purpleDark },
+  wkFocusLink: { fontFamily: font.extrabold, fontSize: 12, color: palette.purple, textDecorationLine: 'underline' },
+  wkLine: { position: 'absolute', left: WGUT - 4, right: 0, height: 1, backgroundColor: '#E6E3F2' },
+  wkHalf: { backgroundColor: '#F3F1FA', left: WGUT },
+  wkHour: {
+    position: 'absolute',
+    left: 0,
+    width: WGUT - 8,
+    textAlign: 'right',
+    fontFamily: font.bold,
+    fontSize: 10,
+    color: colors.muted,
+  },
+  wkNight: { position: 'absolute', left: WGUT, right: 0, backgroundColor: '#F8F7FF' },
+  wkColTint: { position: 'absolute', top: 0, bottom: 0 },
+  wkSep: { position: 'absolute', top: 0, bottom: 0, width: 1, backgroundColor: '#EFEDF7' },
+  wkGhost: {
+    position: 'absolute',
+    borderRadius: 6,
+    backgroundColor: 'rgba(91,61,245,0.10)',
+    justifyContent: 'center',
+    paddingHorizontal: 6,
+  },
+  wkGhostText: { fontFamily: font.extrabold, fontSize: 10, color: palette.purple },
+  wkBlock: {
+    position: 'absolute',
+    borderRadius: 7,
+    borderWidth: 1,
+    overflow: 'hidden',
+    paddingLeft: 6,
+    paddingRight: 3,
+    paddingVertical: 2,
+    gap: 1,
+    zIndex: 2,
+  },
+  wkBlockTitle: { fontFamily: font.bold, fontSize: 11, lineHeight: 14, color: colors.ink },
+  wkBlockTime: { fontFamily: font.bold, fontSize: 10, lineHeight: 13 },
+  wkSel: {
+    position: 'absolute',
+    zIndex: 4,
+    borderRadius: 8,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: palette.coral,
+    backgroundColor: 'rgba(255,107,74,0.16)',
+    padding: 4,
+  },
+  wkSelText: { fontFamily: font.extrabold, fontSize: 11, color: palette.coralDark },
+  wkNow: { position: 'absolute', height: 2, backgroundColor: palette.coral, zIndex: 5 },
   header: { gap: 12, justifyContent: 'space-between' },
   h1: { fontFamily: font.extrabold, fontSize: 28, letterSpacing: -0.6, color: colors.ink },
   h1Sub: { fontFamily: font.medium, fontSize: 13, color: colors.muted },
@@ -1647,7 +1977,14 @@ const styles = StyleSheet.create({
 
   tiles: { flexDirection: 'row', gap: 10 },
   tile: { flex: 1, minWidth: 0, borderRadius: 20, padding: 12, gap: 2 },
-  tileIcon: { width: 30, height: 30, borderRadius: 10, alignItems: 'center', justifyContent: 'center', marginBottom: 6 },
+  tileIcon: {
+    width: 30,
+    height: 30,
+    borderRadius: 10,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 6,
+  },
   tileLabel: { fontFamily: font.bold, fontSize: 11 },
   tileValue: { fontFamily: font.extrabold, fontSize: 17, color: colors.ink },
   tileSub: { fontFamily: font.semibold, fontSize: 11 },
