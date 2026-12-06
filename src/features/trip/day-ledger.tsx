@@ -159,7 +159,7 @@ export function DayLedger({ day, timed, now }: { day: string; timed: Activity[];
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={styles.title}>Dòng thời gian</Text>
           <Text style={styles.hint}>
-            {wide ? 'Kế hoạch bên trái, tiền đã chi bên phải' : 'Mỗi hoạt động kèm những khoản đã chi cho nó'}
+            Đi đâu bên trái, chi bao nhiêu bên phải
           </Text>
         </View>
         {t.canEdit ? (
@@ -219,13 +219,17 @@ export function DayLedger({ day, timed, now }: { day: string; timed: Activity[];
         </View>
       ) : (
         <View style={{ marginTop: 4 }}>
-          {wide ? (
-            <View style={styles.colHeads}>
-              <View style={{ width: TIME_W + RAIL_W }} />
-              <Text style={[styles.colHead, { flex: 1.25 }]}>Kế hoạch</Text>
-              <Text style={[styles.colHead, { flex: 1, color: palette.coralDark }]}>Chi tiêu</Text>
+          <View style={[styles.colHeads, !wide && { gap: 8 }]}>
+            {wide ? <View style={{ width: TIME_W + RAIL_W }} /> : null}
+            <View style={[styles.colHeadBox, { flex: wide ? 1.25 : 1 }]}>
+              <Icon name="mapPin" size={12} color={palette.purpleDark} strokeWidth={2.6} />
+              <Text style={[styles.colHead, { color: palette.purpleDark }]}>Địa điểm</Text>
             </View>
-          ) : null}
+            <View style={[styles.colHeadBox, { flex: 1 }]}>
+              <Icon name="wallet" size={12} color={palette.coralDark} strokeWidth={2.6} />
+              <Text style={[styles.colHead, { color: palette.coralDark }]}>Chi tiêu</Text>
+            </View>
+          </View>
           {rows.map((r, i) => (
             <Animated.View key={r.key} entering={FadeIn.duration(200).delay(Math.min(i, 10) * 25)}>
               {r.kind === 'act' ? (
@@ -241,11 +245,11 @@ export function DayLedger({ day, timed, now }: { day: string; timed: Activity[];
               ) : r.kind === 'extra' ? (
                 <ExtraRow e={r.e} wide={wide} first={i === 0} last={i === rows.length - 1} />
               ) : r.kind === 'gap' ? (
-                <GapRow day={day} from={r.from} to={r.to} leg={r.leg} />
+                <GapRow day={day} from={r.from} to={r.to} leg={r.leg} wide={wide} />
               ) : r.kind === 'leg' ? (
-                <LegRow leg={r.leg} />
+                <LegRow leg={r.leg} wide={wide} />
               ) : (
-                <NowRow day={day} at={r.at} />
+                <NowRow day={day} at={r.at} wide={wide} />
               )}
             </Animated.View>
           ))}
@@ -552,25 +556,47 @@ function ActRow({
         live && styles.planLive,
         hovered && styles.lift,
         pressed && { transform: [{ scale: 0.99 }] },
-        wide && { flex: 1.25 },
+        { flex: wide ? 1.25 : 1 },
       ]}>
       <View style={[styles.planStripe, { backgroundColor: vivid(a.category) }]} />
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-        <Text style={[styles.planCat, { color: c.color }]}>{c.name}</Text>
-        <Text style={styles.planDur}>· {hoursText(dur)}</Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+        {wide ? (
+          <>
+            <Text style={[styles.planCat, { color: c.color }]}>{c.name}</Text>
+            <Text style={styles.planDur}>· {hoursText(dur)}</Text>
+          </>
+        ) : (
+          <Text style={[styles.planTime, live && { color: palette.coralDark }]}>
+            {hhmm(a.start_time)}–{fromMin(end)}
+          </Text>
+        )}
         {live ? (
           <View style={styles.liveTag}>
-            <Text style={styles.liveTagText}>Đang diễn ra</Text>
+            <Text style={styles.liveTagText}>{wide ? 'Đang diễn ra' : 'Đang đi'}</Text>
           </View>
         ) : null}
       </View>
-      <Text style={styles.planTitle} numberOfLines={2}>
-        {a.title}
-      </Text>
-      {place || a.note ? (
+      {place ? (
+        <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 4 }}>
+          <View style={{ paddingTop: wide ? 3 : 2 }}>
+            <Icon name="mapPin" size={wide ? 14 : 12} color={colors.accent} strokeWidth={2.6} />
+          </View>
+          <Text style={[styles.planTitle, !wide && styles.planTitleSm, { flex: 1 }]} numberOfLines={2}>
+            {place.name}
+          </Text>
+        </View>
+      ) : (
+        <Text style={[styles.planTitle, !wide && styles.planTitleSm]} numberOfLines={2}>
+          {a.title}
+        </Text>
+      )}
+      {place && !same(a.title, place.name) ? (
+        <Text style={[styles.planNote, { color: colors.inkSoft, fontFamily: font.semibold }]} numberOfLines={2}>
+          {a.title}
+        </Text>
+      ) : null}
+      {a.note && wide ? (
         <Text style={styles.planNote} numberOfLines={2}>
-          {place ? <Text style={{ color: colors.accent, fontFamily: font.bold }}>{place.name}</Text> : null}
-          {place && a.note ? ' · ' : ''}
           {a.note}
         </Text>
       ) : null}
@@ -617,14 +643,24 @@ function ActRow({
         styles.money,
         missing && styles.moneyMissing,
         !xs.length && !missing && styles.moneyIdle,
-        wide && { flex: 1 },
+        { flex: 1 },
+        !wide && { padding: 6 },
       ]}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`Chi tiêu cho ${a.title}`}
         onPress={onMoney}
-        style={({ hovered }) => [styles.moneyHead, hovered && { opacity: 0.8 }]}>
-        {xs.length ? (
+        style={({ hovered }) => [styles.moneyHead, !wide && styles.moneyHeadSm, hovered && { opacity: 0.8 }]}>
+        {xs.length && !wide ? (
+          <>
+            <Text style={styles.moneyBig}>{formatMoneyShort(spent)}</Text>
+            {a.est_cost ? (
+              <Text style={[styles.moneyOf, { color: d > 0 ? palette.coralDark : palette.mintDark }]}>
+                {d > 0 ? `vượt ${formatMoneyShort(d)}` : d === 0 ? 'đúng dự kiến' : `dư ${formatMoneyShort(-d)}`}
+              </Text>
+            ) : null}
+          </>
+        ) : xs.length ? (
           <>
             <Text style={styles.moneyBig}>{formatMoneyShort(spent)}</Text>
             {a.est_cost ? (
@@ -646,19 +682,28 @@ function ActRow({
             <Icon name={missing ? 'wallet' : 'clock'} size={14} color={missing ? palette.coralDark : colors.muted} />
             <Text style={[styles.moneyIdleText, missing && { color: palette.coralDark }]} numberOfLines={1}>
               {missing
-                ? `Chưa ghi · dự kiến ~${formatMoneyShort(a.est_cost)}`
+                ? wide
+                  ? `Chưa ghi · dự kiến ~${formatMoneyShort(a.est_cost)}`
+                  : 'Chưa ghi'
                 : a.est_cost
-                  ? `Dự kiến ~${formatMoneyShort(a.est_cost)}`
+                  ? `Dự kiến ${formatMoneyShort(a.est_cost)}`
                   : 'Không tốn tiền'}
             </Text>
           </>
         )}
       </Pressable>
       {xs.map((e) => (
-        <ExpenseLine key={e.id} e={e} extra={!e.activity_id} host={a.title} odd={looksOff(e.amount, a.est_cost)} />
+        <ExpenseLine
+          key={e.id}
+          e={e}
+          extra={!e.activity_id}
+          host={a.title}
+          odd={looksOff(e.amount, a.est_cost)}
+          compact={!wide}
+        />
       ))}
       {t.canEdit ? (
-        <View style={{ flexDirection: 'row', gap: 6 }}>
+        <View style={{ flexDirection: wide ? 'row' : 'column', gap: 6 }}>
           {missing ? (
             <Pressable
               accessibilityRole="button"
@@ -667,7 +712,8 @@ function ActRow({
               onPress={logAsPlanned}
               style={({ hovered, pressed }) => [
                 styles.moneyAdd,
-                { flex: 1.3, backgroundColor: palette.coral },
+                wide && { flex: 1.3 },
+                { backgroundColor: palette.coral },
                 (hovered || pressed) && { backgroundColor: '#F25A39' },
               ]}>
               <Icon name="check" size={13} color="#fff" strokeWidth={3} />
@@ -688,13 +734,13 @@ function ActRow({
             }
             style={({ hovered, pressed }) => [
               styles.moneyAdd,
-              { flex: 1 },
+              wide && { flex: 1 },
               missing && { backgroundColor: '#fff' },
               (hovered || pressed) && { backgroundColor: palette.coralLight },
             ]}>
             <Icon name={missing ? 'edit' : 'plus'} size={13} color={palette.coralDark} strokeWidth={2.6} />
             <Text style={styles.moneyAddText} numberOfLines={1}>
-              {missing ? 'Số khác' : 'Ghi chi tiêu'}
+              {missing ? 'Số khác' : wide ? 'Ghi chi tiêu' : 'Ghi'}
             </Text>
           </Pressable>
         </View>
@@ -702,6 +748,14 @@ function ActRow({
     </View>
   );
 
+  if (!wide) {
+    return (
+      <View style={styles.rowSm}>
+        {plan}
+        {money}
+      </View>
+    );
+  }
   return (
     <View style={styles.row}>
       <View style={styles.timeCol}>
@@ -716,7 +770,7 @@ function ActRow({
         last={last}
         dashed={!ended && !xs.length}
       />
-      <View style={[styles.body, wide ? { flexDirection: 'row', gap: 10 } : { gap: 6 }]}>
+      <View style={[styles.body, { flexDirection: 'row', gap: 10 }]}>
         {plan}
         {money}
       </View>
@@ -725,6 +779,19 @@ function ActRow({
 }
 
 function ExtraRow({ e, wide, first, last }: { e: Expense; wide: boolean; first: boolean; last: boolean }) {
+  if (!wide) {
+    return (
+      <View style={styles.rowSm}>
+        <View style={styles.extraSm}>
+          <Text style={[styles.planTime, { color: palette.coralDark }]}>{hhmm(e.spent_at)}</Text>
+          <Text style={styles.extraNoteText}>Ngoài kế hoạch</Text>
+        </View>
+        <View style={[styles.money, styles.moneyExtra, { flex: 1, padding: 6 }]}>
+          <ExpenseLine e={e} compact />
+        </View>
+      </View>
+    );
+  }
   return (
     <View style={styles.row}>
       <View style={styles.timeCol}>
@@ -755,6 +822,7 @@ function ExpenseLine({
   big,
   host,
   odd,
+  compact,
 }: {
   e: Expense;
   extra?: boolean;
@@ -762,6 +830,8 @@ function ExpenseLine({
   /** The activity it sits under: a title that just repeats it is left out. */
   host?: string;
   odd?: boolean;
+  /** Narrow column: no category chip, shorter meta. */
+  compact?: boolean;
 }) {
   const t = useTrip();
   const payer = t.memberName(e.paid_by);
@@ -777,27 +847,29 @@ function ExpenseLine({
         styles.line,
         (hovered || pressed) && { backgroundColor: 'rgba(120,84,40,0.06)' },
       ]}>
-      <View style={[styles.lineChip, { backgroundColor: vivid(e.category) }]}>
-        <Icon name={CATEGORIES[e.category].icon} size={11} color="#fff" />
-      </View>
+      {compact ? null : (
+        <View style={[styles.lineChip, { backgroundColor: vivid(e.category) }]}>
+          <Icon name={CATEGORIES[e.category].icon} size={11} color="#fff" />
+        </View>
+      )}
       <View style={{ flex: 1, minWidth: 0 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
           <Text style={[styles.lineTitle, big && { fontSize: 14 }, { flexShrink: 1 }]} numberOfLines={big ? 2 : 1}>
             {repeat ? `${payer} trả` : e.title}
           </Text>
-          {extra ? (
+          {extra && !compact ? (
             <View style={styles.extraTag}>
               <Text style={styles.extraTagText}>phát sinh</Text>
             </View>
           ) : null}
         </View>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-          {e.spent_at && !big ? <Text style={styles.lineMeta}>{hhmm(e.spent_at)}</Text> : null}
+          {e.spent_at && !big && !compact ? <Text style={styles.lineMeta}>{hhmm(e.spent_at)}</Text> : null}
           <View style={[styles.payer, { backgroundColor: colorFor(e.paid_by) }]}>
             <Text style={styles.payerText}>{initials(payer)}</Text>
           </View>
           <Text style={styles.lineMeta} numberOfLines={1}>
-            {repeat ? split : `${payer} trả`}
+            {repeat ? split : compact ? payer : `${payer} trả`}
           </Text>
         </View>
       </View>
@@ -808,7 +880,7 @@ function ExpenseLine({
         {odd ? (
           <View style={styles.oddTag}>
             <Icon name="alert" size={10} color={palette.sunDark} strokeWidth={2.6} />
-            <Text style={styles.oddTagText}>Kiểm tra?</Text>
+            {compact ? null : <Text style={styles.oddTagText}>Kiểm tra?</Text>}
           </View>
         ) : null}
       </View>
@@ -816,14 +888,23 @@ function ExpenseLine({
   );
 }
 
-function GapRow({ day, from, to, leg }: { day: string; from: number; to: number; leg: Leg | null }) {
+function GapRow({
+  day,
+  from,
+  to,
+  leg,
+  wide,
+}: {
+  day: string;
+  from: number;
+  to: number;
+  leg: Leg | null;
+  wide: boolean;
+}) {
   const t = useTrip();
   return (
     <View style={styles.gap}>
-      <View style={{ width: TIME_W }} />
-      <View style={styles.rail}>
-        <View style={[styles.railLine, styles.railDashed, { top: 0, bottom: 0 }]} />
-      </View>
+      {wide ? <Spine /> : null}
       <View style={styles.gapBody}>
         <Text style={styles.gapText}>
           Trống {hoursText(to - from)} · {fromMin(from)}–{fromMin(to)}
@@ -852,13 +933,22 @@ function GapRow({ day, from, to, leg }: { day: string; from: number; to: number;
   );
 }
 
-function LegRow({ leg }: { leg: Leg }) {
+/** The dashed stretch of the time rail beside a gap or a travel leg (wide layout). */
+function Spine() {
   return (
-    <View style={[styles.gap, { minHeight: 34 }]}>
+    <>
       <View style={{ width: TIME_W }} />
       <View style={styles.rail}>
         <View style={[styles.railLine, styles.railDashed, { top: 0, bottom: 0 }]} />
       </View>
+    </>
+  );
+}
+
+function LegRow({ leg, wide }: { leg: Leg; wide: boolean }) {
+  return (
+    <View style={[styles.gap, { minHeight: 34 }]}>
+      {wide ? <Spine /> : null}
       <View style={[styles.gapBody, { paddingVertical: 4 }]}>
         <LegChip leg={leg} />
       </View>
@@ -877,20 +967,24 @@ function LegChip({ leg }: { leg: Leg }) {
   );
 }
 
-function NowRow({ day, at }: { day: string; at: number }) {
+function NowRow({ day, at, wide }: { day: string; at: number; wide: boolean }) {
   const t = useTrip();
   return (
     <View style={styles.nowRow}>
-      <View style={styles.timeCol}>
-        <Text style={[styles.time, { color: palette.coralDark }]}>{fromMin(at)}</Text>
-      </View>
-      <View style={styles.rail}>
-        <View style={[styles.railLine, { top: 0, bottom: 0 }]} />
-        <View style={styles.nowDot} />
-      </View>
+      {wide ? (
+        <>
+          <View style={styles.timeCol}>
+            <Text style={[styles.time, { color: palette.coralDark }]}>{fromMin(at)}</Text>
+          </View>
+          <View style={styles.rail}>
+            <View style={[styles.railLine, { top: 0, bottom: 0 }]} />
+            <View style={styles.nowDot} />
+          </View>
+        </>
+      ) : null}
       <View style={styles.nowBody}>
         <View style={styles.nowLine} />
-        <Text style={styles.nowText}>Bây giờ</Text>
+        <Text style={styles.nowText}>{wide ? 'Bây giờ' : `Bây giờ ${fromMin(at)}`}</Text>
         {t.canEdit ? (
           <Pressable
             accessibilityRole="button"
@@ -1180,6 +1274,21 @@ const styles = StyleSheet.create({
   },
 
   row: { flexDirection: 'row' },
+  rowSm: { flexDirection: 'row', gap: 8, paddingBottom: 10, alignItems: 'stretch' },
+  colHeadBox: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  planTime: { fontFamily: font.display, fontSize: 13, letterSpacing: -0.2, color: colors.ink },
+  planTitleSm: { fontSize: 14, lineHeight: 18 },
+  moneyHeadSm: { flexDirection: 'column', alignItems: 'flex-start', gap: 0, paddingHorizontal: 4 },
+  extraSm: {
+    flex: 1,
+    justifyContent: 'center',
+    gap: 2,
+    paddingHorizontal: 10,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: '#F3D5C8',
+  },
   timeCol: { width: TIME_W, paddingTop: 6, alignItems: 'flex-end', paddingRight: 6 },
   time: { fontFamily: font.display, fontSize: 14, letterSpacing: -0.2, color: colors.ink },
   timeEnd: { fontFamily: font.medium, fontSize: 11, color: colors.muted },
