@@ -1,5 +1,6 @@
 import type { IconName } from '@/components/icon';
 
+import { palette } from './theme';
 import type { Category } from './types';
 
 export type CategoryInfo = { key: Category; name: string; color: string; bg: string; icon: IconName };
@@ -12,6 +13,16 @@ export const CATEGORIES: Record<Category, CategoryInfo> = {
   play: { key: 'play', name: 'Vui chơi', color: '#0A7A5C', bg: '#DCF7EE', icon: 'catPlay' },
   shop: { key: 'shop', name: 'Mua sắm', color: '#8A5C00', bg: '#FFF5D6', icon: 'catShop' },
   other: { key: 'other', name: 'Khác', color: '#5C5A78', bg: '#EFE7DB', icon: 'catOther' },
+};
+
+/** Brighter category colours for fills (the CATEGORIES colours are tuned for text). */
+export const CATEGORY_VIVID: Record<Category, string> = {
+  go: palette.sky,
+  stay: palette.purple,
+  eat: palette.coral,
+  play: palette.mint,
+  shop: palette.sun,
+  other: '#9C99B5',
 };
 
 export const CATEGORY_ORDER: Category[] = ['go', 'stay', 'eat', 'play', 'shop', 'other'];
