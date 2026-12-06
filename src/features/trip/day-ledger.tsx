@@ -31,7 +31,6 @@ type Leg = { m: number; walk: boolean; mins: number };
 type Row =
   | { kind: 'act'; key: string; a: Activity; start: number; end: number; xs: Expense[] }
   | { kind: 'extra'; key: string; e: Expense; at: number }
-  | { kind: 'gap'; key: string; from: number; to: number; leg: Leg | null }
   | { kind: 'leg'; key: string; leg: Leg }
   | { kind: 'now'; key: string; at: number };
 
@@ -121,9 +120,6 @@ export function DayLedger({ day, timed, now }: { day: string; timed: Activity[];
     ...standalone.map((e): Row => ({ kind: 'extra', key: `x${e.id}`, e, at: toMin(e.spent_at)! })),
   ].sort((x, y) => rowAt(x) - rowAt(y));
   const rows: Row[] = [];
-  // Days still being planned also show the free morning and evening, so there is room to add things.
-  const planning = day > today;
-  let cursor: number | null = planning && base.length ? Math.min(8 * 60, rowAt(base[0])) : null;
   let lastAct: Activity | null = null;
   const live = isToday ? acts.find((a) => toMin(a.start_time)! <= now && now < endOf(a)) : undefined;
   let nowPlaced = !isToday || !!live;
@@ -142,16 +138,12 @@ export function DayLedger({ day, timed, now }: { day: string; timed: Activity[];
         leg = { m: m / 1.3, walk: m < 900, mins: m < 900 ? Math.max(2, Math.round(m / 80)) : Math.round(m / 420) + 3 };
       }
     }
-    if (cursor != null && at - cursor >= 60) rows.push({ kind: 'gap', key: `g${r.key}`, from: cursor, to: at, leg });
-    else if (leg) rows.push({ kind: 'leg', key: `l${r.key}`, leg });
+    // Free time is not drawn: it only cost space. A travel leg between two places still shows.
+    if (leg) rows.push({ kind: 'leg', key: `l${r.key}`, leg });
     rows.push(r);
-    cursor = Math.max(cursor ?? 0, r.kind === 'act' ? r.end : rowAt(r));
     if (r.kind === 'act') lastAct = r.a;
   }
   if (!nowPlaced) rows.push({ kind: 'now', key: 'now', at: now });
-  if (planning && cursor != null && 21 * 60 - cursor >= 90) {
-    rows.push({ kind: 'gap', key: 'gEnd', from: cursor, to: 21 * 60, leg: null });
-  }
 
   const empty = acts.length === 0 && standalone.length === 0;
   const tone = daySpent > dayEst && dayEst ? palette.coralDark : colors.ink;
@@ -159,20 +151,40 @@ export function DayLedger({ day, timed, now }: { day: string; timed: Activity[];
   return (
     <View style={styles.card} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
       <View style={styles.head}>
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={styles.title}>Dòng thời gian</Text>
-          <Text style={styles.hint}>
-            Đi đâu bên trái, chi bao nhiêu bên phải
-          </Text>
-        </View>
+        {wide || !t.canEdit ? (
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={styles.title} numberOfLines={1}>
+              Dòng thời gian
+            </Text>
+            <Text style={styles.hint}>Đi đâu bên trái, chi bao nhiêu bên phải</Text>
+          </View>
+        ) : null}
         {t.canEdit ? (
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => t.openEditor({ kind: 'activity', day })}
-            style={({ hovered, pressed }) => [styles.headBtn, (hovered || pressed) && { backgroundColor: '#E4DEFF' }]}>
-            <Icon name="plus" size={14} color={palette.purpleDark} strokeWidth={2.8} />
-            <Text style={styles.headBtnText}>Hoạt động</Text>
-          </Pressable>
+          <View style={[{ flexDirection: 'row', gap: 6 }, !wide && { flex: 1 }]}>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => t.openEditor({ kind: 'activity', day })}
+              style={({ hovered, pressed }) => [
+                styles.headBtn,
+                !wide && styles.headBtnSm,
+                (hovered || pressed) && { backgroundColor: '#E4DEFF' },
+              ]}>
+              <Icon name="plus" size={14} color={palette.purpleDark} strokeWidth={2.8} />
+              <Text style={styles.headBtnText}>Hoạt động</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => t.openEditor({ kind: 'expense', day, ...(isToday ? { now: true } : {}) })}
+              style={({ hovered, pressed }) => [
+                styles.headBtn,
+                !wide && styles.headBtnSm,
+                { backgroundColor: palette.coralLight },
+                (hovered || pressed) && { backgroundColor: '#FFD9CC' },
+              ]}>
+              <Icon name="plus" size={14} color={palette.coralDark} strokeWidth={2.8} />
+              <Text style={[styles.headBtnText, { color: palette.coralDark }]}>Chi tiêu</Text>
+            </Pressable>
+          </View>
         ) : null}
       </View>
 
@@ -247,8 +259,6 @@ export function DayLedger({ day, timed, now }: { day: string; timed: Activity[];
                 />
               ) : r.kind === 'extra' ? (
                 <ExtraRow e={r.e} wide={wide} first={i === 0} last={i === rows.length - 1} />
-              ) : r.kind === 'gap' ? (
-                <GapRow day={day} from={r.from} to={r.to} leg={r.leg} wide={wide} />
               ) : r.kind === 'leg' ? (
                 <LegRow leg={r.leg} wide={wide} />
               ) : (
@@ -274,7 +284,7 @@ export function DayLedger({ day, timed, now }: { day: string; timed: Activity[];
 }
 
 function rowAt(r: Row) {
-  return r.kind === 'act' ? r.start : r.kind === 'extra' || r.kind === 'now' ? r.at : r.kind === 'gap' ? r.from : 0;
+  return r.kind === 'act' ? r.start : r.kind === 'extra' || r.kind === 'now' ? r.at : 0;
 }
 
 function Total({ label, value, color }: { label: string; value: string; color?: string }) {
@@ -915,51 +925,6 @@ function ExpenseLine({
   );
 }
 
-function GapRow({
-  day,
-  from,
-  to,
-  leg,
-  wide,
-}: {
-  day: string;
-  from: number;
-  to: number;
-  leg: Leg | null;
-  wide: boolean;
-}) {
-  const t = useTrip();
-  return (
-    <View style={styles.gap}>
-      <Spine small={!wide} />
-      <View style={styles.gapBody}>
-        <Text style={styles.gapText}>
-          Trống {hoursText(to - from)} · {fromMin(from)}–{fromMin(to)}
-        </Text>
-        {leg ? <LegChip leg={leg} /> : null}
-        {t.canEdit ? (
-          <View style={{ flexDirection: 'row', gap: 6 }}>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => t.openEditor({ kind: 'activity', day, start: fromMin(from) })}
-              style={({ hovered }) => [styles.gapBtn, hovered && { backgroundColor: palette.purpleLight }]}>
-              <Icon name="plus" size={11} color={palette.purpleDark} strokeWidth={3} />
-              <Text style={[styles.gapBtnText, { color: palette.purpleDark }]}>Hoạt động</Text>
-            </Pressable>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => t.openEditor({ kind: 'expense', day, time: fromMin(from) })}
-              style={({ hovered }) => [styles.gapBtn, hovered && { backgroundColor: palette.coralLight }]}>
-              <Icon name="plus" size={11} color={palette.coralDark} strokeWidth={3} />
-              <Text style={[styles.gapBtnText, { color: palette.coralDark }]}>Chi tiêu</Text>
-            </Pressable>
-          </View>
-        ) : null}
-      </View>
-    </View>
-  );
-}
-
 /** The dashed stretch of the time rail beside a gap or a travel leg (wide layout). */
 function Spine({ small }: { small?: boolean }) {
   return (
@@ -1207,6 +1172,7 @@ const styles = StyleSheet.create({
     borderRadius: 99,
     backgroundColor: palette.purpleLight,
   },
+  headBtnSm: { flex: 1, justifyContent: 'center', height: 40 },
   headBtnText: { fontFamily: font.extrabold, fontSize: 13, color: palette.purpleDark },
   totals: {
     flexDirection: 'row',
@@ -1430,7 +1396,6 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     marginBottom: 10,
   },
-  gapText: { fontFamily: font.bold, fontSize: 12, color: '#A39C90' },
   gapBtn: {
     flexDirection: 'row',
     alignItems: 'center',
