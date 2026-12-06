@@ -11,9 +11,9 @@ A group trip planner. One codebase runs on **web, iOS and Android** (Expo + Reac
 - **Budgets by category** (go, stay, eat, play, shop, other). The first time, budgets are prefilled from the itinerary's estimates. The trip total follows the sum.
 - **Calendar** (`Lịch`):
   - **Journey** (`Hành trình`, the default): the whole trip as one vertical story. A route strip shows past days, today and what's left (tap a day to jump to it). Each day is a chapter with its stops on a rail: time and duration, category, place (tap to see it on the map), a photo of the place, the cost (planned or spent), and the leg to the next stop (distance, walk or ride time, free time, or a warning when the timing is tight). The stop happening right now pulses; past days fold up while the trip is running.
-  - **Day**: an hour grid with start and return times, overlapping activities side by side, travel legs in the gaps between stops, a "now" line, untimed items, and the day's estimate vs. spent. The day pills show a dot per activity, coloured by category.
-  - **Week**: 7 columns of coloured blocks.
-  - **Month**: a heat grid of estimated cost per day.
+  - **Day**: a ticket strip to pick the day, a purple summary card (route of the day, start and return times, spent vs. planned), a "next up" card with a countdown on the current day, and an hour grid with night hours tinted, travel legs in the gaps, a live "now" line and the activity happening right now highlighted. On wide screens a sticky side column shows untimed items and where the day's money goes, by category.
+  - **Week**: highlight tiles (busiest day, priciest day, spent so far), a per-day rhythm strip that lays each day's activities along the hours, and a planned vs. spent bar chart per day.
+  - **Month**: the trip drawn as a band across the month, with departure and return days, today, and coloured dots per activity, plus a card per trip day with its route, category mix and budget status.
   - Tap an empty hour to add an activity there. Each activity has a category, estimated cost, place and note, and shows what was actually spent on it.
 - **Expenses and splitting** (`Chia tiền`):
   - Add an expense with a keypad (typing on web works too), choosing who paid and who shares it.

@@ -1,32 +1,55 @@
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import Animated, { FadeIn, FadeInDown, FadeInUp, ZoomIn } from 'react-native-reanimated';
 
-import { Icon } from '@/components/icon';
-import { Button, EmptyState, Segmented } from '@/components/ui';
+import { PaperPlane } from '@/components/brand';
+import { Icon, type IconName } from '@/components/icon';
 import { SuitcaseArt } from '@/components/illustrations';
-import { CATEGORIES, CATEGORY_ORDER, ratioBar, ratioTone } from '@/lib/categories';
+import { Button, EmptyState } from '@/components/ui';
+import { CATEGORIES, CATEGORY_ORDER } from '@/lib/categories';
 import { addDays, dayLabel, dayShort, dow, fromMin, hhmm, monthLabel, nowMinutes, toMin, todayISO } from '@/lib/dates';
 import { formatMoney, formatMoneyShort, parseISODate, toISODate } from '@/lib/format';
 import { distanceM, formatDistance } from '@/lib/geo';
-import { colors, font, radius } from '@/lib/theme';
-import type { Activity } from '@/lib/types';
+import { colors, font, palette, shadow } from '@/lib/theme';
+import type { Activity, Category } from '@/lib/types';
 
-import { Bar, DashedButton, PageTitle, StatBox } from './bits';
+import { PageTitle } from './bits';
 import { JourneyView } from './journey';
 import { activitiesOn, useTrip } from './trip-context';
 
-type View_ = 'journey' | 'day' | 'week' | 'month';
+type Mode = 'journey' | 'day' | 'week' | 'month';
 
-const PX = 56; // px per hour in day view
-const PXW = 26; // px per hour in week view
-const GUTTER = 50;
+const MODES: { value: Mode; label: string; icon: IconName }[] = [
+  { value: 'journey', label: 'Hành trình', icon: 'route' },
+  { value: 'day', label: 'Ngày', icon: 'clock' },
+  { value: 'week', label: 'Tuần', icon: 'columns' },
+  { value: 'month', label: 'Tháng', icon: 'calendar' },
+];
+
+const PX = 60; // px per hour in the day grid
+const GUTTER = 52;
+
+/** Brighter category colours for fills (the CATEGORIES colours are tuned for text). */
+const VIVID: Record<Category, string> = {
+  go: palette.sky,
+  stay: palette.purple,
+  eat: palette.coral,
+  play: palette.mint,
+  shop: palette.sun,
+  other: '#9C99B5',
+};
+const vivid = (k: Category) => VIVID[k];
+
+/** Keeps a side column in view while the long hour grid scrolls (web only). */
+const STICKY = (Platform.OS === 'web' ? { position: 'sticky', top: 16 } : {}) as unknown as ViewStyle;
 
 export function CalendarTab() {
   const t = useTrip();
-  const [view, setView] = useState<View_>('journey');
+  const [mode, setMode] = useState<Mode>('journey');
   const [day, setDay] = useState<string | null>(t.calendarDay);
+  const [width, setWidth] = useState(0);
+  const wide = width >= 700;
 
   if (t.days.length === 0 || !day) {
     return (
@@ -50,84 +73,102 @@ export function CalendarTab() {
     );
   }
 
-  const tripEst = t.activities.reduce((s, a) => s + a.est_cost, 0);
+  const openDay = (d: string) => {
+    setDay(d);
+    setMode('day');
+  };
+  const first = t.days[0];
+  const last = t.days[t.days.length - 1];
 
   return (
-    <View style={{ gap: 14 }}>
-      <PageTitle
-        title="Lịch trình"
-        right={
-          <View style={{ width: 360, maxWidth: '100%' }}>
-            <Segmented
-              value={view}
-              onChange={setView}
-              options={[
-                { value: 'journey', label: 'Hành trình' },
-                { value: 'day', label: 'Ngày' },
-                { value: 'week', label: 'Tuần' },
-                { value: 'month', label: 'Tháng' },
-              ]}
-            />
-          </View>
-        }
-      />
-      {view === 'journey' ? (
-        <JourneyView
-          onOpenDay={(d) => {
-            setDay(d);
-            setView('day');
-          }}
-        />
-      ) : view === 'day' ? (
-        <DayView day={day} setDay={setDay} />
-      ) : view === 'week' ? (
-        <WeekView
-          tripEst={tripEst}
-          open={(d) => {
-            setDay(d);
-            setView('day');
-          }}
-        />
+    <View style={{ gap: 16 }} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+      <View style={[styles.header, wide && { flexDirection: 'row', alignItems: 'flex-end' }]}>
+        <View style={{ flex: wide ? 1 : undefined, gap: 2 }}>
+          <Text style={styles.h1}>Lịch trình</Text>
+          <Text style={styles.h1Sub}>
+            {t.days.length} ngày · {dayShort(first)} – {dayShort(last)} · {t.activities.length} hoạt động
+          </Text>
+        </View>
+        <ModeSwitch value={mode} onChange={setMode} wide={wide} />
+      </View>
+      {mode === 'journey' ? (
+        <JourneyView onOpenDay={openDay} />
+      ) : mode === 'day' ? (
+        <DayView day={day} setDay={setDay} wide={wide} />
+      ) : mode === 'week' ? (
+        <WeekView open={openDay} wide={wide} />
       ) : (
-        <MonthView
-          selected={day}
-          open={(d) => {
-            setDay(d);
-            setView('day');
-          }}
-        />
+        <MonthView selected={day} open={openDay} wide={wide} />
       )}
+    </View>
+  );
+}
+
+function ModeSwitch({ value, onChange, wide }: { value: Mode; onChange: (m: Mode) => void; wide: boolean }) {
+  return (
+    <View style={[styles.switch, wide && { width: 470 }]}>
+      {MODES.map((m) => {
+        const on = m.value === value;
+        return (
+          <Pressable
+            key={m.value}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: on }}
+            onPress={() => onChange(m.value)}
+            style={({ pressed }) => [styles.switchItem, on && styles.switchOn, pressed && !on && { opacity: 0.7 }]}>
+            {wide || on ? (
+              <Icon name={m.icon} size={15} color={on ? '#fff' : colors.muted} strokeWidth={on ? 2.4 : 2} />
+            ) : null}
+            <Text numberOfLines={1} style={[styles.switchText, on && { color: '#fff' }]}>
+              {m.label}
+            </Text>
+          </Pressable>
+        );
+      })}
     </View>
   );
 }
 
 /* ------------------------------------------------------------------ helpers */
 
-function dayStats(acts: Activity[], spentOn: number) {
-  const est = acts.reduce((s, a) => s + a.est_cost, 0);
-  const timed = acts.filter((a) => a.start_time);
-  const first = timed[0];
-  const last = [...timed]
-    .sort((a, b) => (a.end_time ?? a.start_time!).localeCompare(b.end_time ?? b.start_time!))
-    .pop();
-  return {
-    est,
-    act: spentOn,
-    n: acts.length,
-    span: first && last ? `${hhmm(first.start_time)}–${hhmm(last.end_time ?? last.start_time)}` : '—',
+function useNow() {
+  const [now, setNow] = useState(nowMinutes());
+  useEffect(() => {
+    const id = setInterval(() => setNow(nowMinutes()), 60000);
+    return () => clearInterval(id);
+  }, []);
+  return now;
+}
+
+/** Everything the views need to know about one day. */
+function useDayInfo() {
+  const t = useTrip();
+  return (d: string) => {
+    const acts = activitiesOn(t.activities, d);
+    const timed = acts.filter((a) => a.start_time);
+    const exps = t.expenses.filter((e) => e.spent_on === d);
+    const est = acts.reduce((s, a) => s + a.est_cost, 0);
+    const spent = exps.reduce((s, e) => s + e.amount, 0);
+    const lastTimed = [...timed]
+      .sort((a, b) => (a.end_time ?? a.start_time!).localeCompare(b.end_time ?? b.start_time!))
+      .pop();
+    const span =
+      timed[0] && lastTimed ? `${hhmm(timed[0].start_time)}–${hhmm(lastTimed.end_time ?? lastTimed.start_time)}` : null;
+    const estBy: Partial<Record<Category, number>> = {};
+    const spentBy: Partial<Record<Category, number>> = {};
+    for (const a of acts) estBy[a.category] = (estBy[a.category] ?? 0) + a.est_cost;
+    for (const e of exps) spentBy[e.category] = (spentBy[e.category] ?? 0) + e.amount;
+    const places = [
+      ...new Set(
+        timed.map((a) => (a.place_id ? t.places.find((p) => p.id === a.place_id)?.name : null)).filter(Boolean),
+      ),
+    ] as string[];
+    return { acts, timed, untimed: acts.filter((a) => !a.start_time), est, spent, span, estBy, spentBy, places };
   };
 }
+type DayInfo = ReturnType<ReturnType<typeof useDayInfo>>;
 
-function useDayStats() {
-  const t = useTrip();
-  return (d: string) =>
-    dayStats(
-      activitiesOn(t.activities, d),
-      t.expenses.filter((e) => e.spent_on === d).reduce((s, e) => s + e.amount, 0),
-    );
-}
-
-/** Side-by-side lanes for overlapping activities (from the mockup). */
+/** Side-by-side lanes for overlapping activities. */
 function lanes(list: Activity[]) {
   const out: Record<string, { lane: number; n: number }> = {};
   let cluster: string[] = [];
@@ -154,9 +195,7 @@ function lanes(list: Activity[]) {
   return out;
 }
 
-function hourRange(acts: Activity[]) {
-  let h0 = 7;
-  let h1 = 22;
+function hourRange(acts: Activity[], h0 = 7, h1 = 22) {
   for (const a of acts) {
     const s = toMin(a.start_time);
     if (s == null) continue;
@@ -167,156 +206,476 @@ function hourRange(acts: Activity[]) {
   return { h0, h1: Math.min(h1, 24) };
 }
 
-function blockLook(a: Activity, actual: number | undefined) {
-  const c = CATEGORIES[a.category];
-  const done = actual != null;
-  return {
-    c,
-    done,
-    border: done ? 'solid' : 'dashed',
-    bg: done ? c.bg : '#fff',
-    pill: done
-      ? `Đã chi ${formatMoneyShort(actual)}`
-      : a.est_cost
-        ? `Dự kiến ${formatMoneyShort(a.est_cost)}`
-        : 'Không tốn',
-    pillBg: done ? '#fff' : '#FFF5D6',
-    pillBd: done ? `${c.color}55` : '#FFC93C',
-    pillFg: done ? c.color : '#7A5200',
-  } as const;
+/** A thin stacked bar of how a day's money splits by category. */
+function CategoryMix({ by, height = 8 }: { by: Partial<Record<Category, number>>; height?: number }) {
+  const total = CATEGORY_ORDER.reduce((s, k) => s + (by[k] ?? 0), 0);
+  return (
+    <View
+      style={{
+        flexDirection: 'row',
+        height,
+        borderRadius: height,
+        overflow: 'hidden',
+        backgroundColor: '#ECEAF5',
+        gap: total ? 2 : 0,
+      }}>
+      {total
+        ? CATEGORY_ORDER.filter((k) => by[k]).map((k) => (
+            <View key={k} style={{ flex: by[k]!, backgroundColor: vivid(k) }} />
+          ))
+        : null}
+    </View>
+  );
+}
+
+function moneyTone(spent: number, est: number) {
+  if (!spent)
+    return {
+      text: est ? `Dự kiến ${formatMoneyShort(est)}` : 'Chưa có chi phí',
+      bg: palette.sunLight,
+      fg: palette.sunDark,
+    };
+  if (!est) return { text: `Đã chi ${formatMoneyShort(spent)}`, bg: palette.purpleLight, fg: palette.purpleDark };
+  const d = spent - est;
+  return d > 0
+    ? { text: `Vượt ${formatMoneyShort(d)}`, bg: palette.coralLight, fg: palette.coralDark }
+    : { text: `Dưới dự kiến ${formatMoneyShort(-d)}`, bg: palette.mintLight, fg: palette.mintDark };
 }
 
 /* ------------------------------------------------------------------ day */
 
-function DayView({ day, setDay }: { day: string; setDay: (d: string) => void }) {
+function DayView({ day, setDay, wide }: { day: string; setDay: (d: string) => void; wide: boolean }) {
   const t = useTrip();
-  const stats = useDayStats();
+  const info = useDayInfo();
   const today = todayISO();
-  const acts = activitiesOn(t.activities, day);
-  const timed = acts.filter((a) => a.start_time);
-  const untimed = acts.filter((a) => !a.start_time);
-  const s = stats(day);
-  const r = s.est ? s.act / s.est : 0;
-  const delta = s.act - s.est;
-  const { h0, h1 } = hourRange(timed);
-  const L = lanes(timed);
-  const height = (h1 - h0) * PX;
-  const [nowMin, setNowMin] = useState(nowMinutes());
-  useEffect(() => {
-    const id = setInterval(() => setNowMin(nowMinutes()), 60000);
-    return () => clearInterval(id);
-  }, []);
-  const showNow = day === today && nowMin >= h0 * 60 && nowMin <= h1 * 60;
-  const [width, setWidth] = useState(0);
-  const placeName = (id: string | null) => (id ? t.places.find((p) => p.id === id)?.name : undefined);
+  const now = useNow();
+  const d = info(day);
+  const idx = t.days.indexOf(day);
+
+  const nextUp = day === today ? <NextUp timed={d.timed} now={now} /> : null;
+  const grid = <HourGrid day={day} timed={d.timed} now={now} />;
+  const mix = <MixCard estBy={d.estBy} spentBy={d.spentBy} />;
+  const untimed = d.untimed.length ? <UntimedCard list={d.untimed} /> : null;
 
   return (
-    <Animated.View key={day} entering={FadeIn.duration(250)} style={{ gap: 14 }}>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-        {t.days.map((d) => {
-          const on = d === day;
+    <Animated.View entering={FadeIn.duration(250)} style={{ gap: 14 }}>
+      <DayStrip days={t.days} selected={day} today={today} onPick={setDay} />
+      <Animated.View key={day} entering={FadeInDown.duration(320)} style={{ gap: 14 }}>
+        <DayHero
+          day={day}
+          index={idx}
+          count={t.days.length}
+          info={d}
+          today={today}
+          onPrev={idx > 0 ? () => setDay(t.days[idx - 1]) : undefined}
+          onNext={idx < t.days.length - 1 ? () => setDay(t.days[idx + 1]) : undefined}
+          wide={wide}
+        />
+        {wide ? (
+          <View style={{ flexDirection: 'row', gap: 14, alignItems: 'flex-start' }}>
+            <View style={{ flex: 1.65, minWidth: 0 }}>{grid}</View>
+            <View style={[{ flex: 1, minWidth: 0, gap: 14 }, STICKY]}>
+              {nextUp}
+              {untimed}
+              {mix}
+            </View>
+          </View>
+        ) : (
+          <>
+            {nextUp}
+            {grid}
+            {untimed}
+            {mix}
+          </>
+        )}
+      </Animated.View>
+    </Animated.View>
+  );
+}
+
+function DayStrip({
+  days,
+  selected,
+  today,
+  onPick,
+}: {
+  days: string[];
+  selected: string;
+  today: string;
+  onPick: (d: string) => void;
+}) {
+  const t = useTrip();
+  return (
+    <ScrollView
+      horizontal
+      showsHorizontalScrollIndicator={false}
+      contentContainerStyle={{ flexGrow: 1, gap: 8, paddingTop: 8, paddingBottom: 6, paddingHorizontal: 2 }}>
+      {days.map((d, i) => {
+        const on = d === selected;
+        const isToday = d === today;
+        const acts = activitiesOn(t.activities, d);
+        return (
+          <Pressable
+            key={d}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: on }}
+            accessibilityLabel={dayLabel(d)}
+            onPress={() => onPick(d)}
+            style={({ pressed }) => [
+              styles.ticket,
+              on && styles.ticketOn,
+              pressed && { transform: [{ scale: 0.96 }] },
+            ]}>
+            {isToday ? (
+              <View style={[styles.todayFlag, on && { backgroundColor: palette.sun }]}>
+                <Text style={[styles.todayFlagText, on && { color: palette.sunDark }]}>Hôm nay</Text>
+              </View>
+            ) : null}
+            <Text style={[styles.ticketDay, on && { color: '#E4DEFF' }]}>Ngày {i + 1}</Text>
+            <Text style={[styles.ticketNum, on && { color: '#fff' }]}>{parseISODate(d).getDate()}</Text>
+            <Text style={[styles.ticketDow, on && { color: '#fff' }]}>{dow(d)}</Text>
+            <View style={styles.ticketDots}>
+              {acts.slice(0, 5).map((a) => (
+                <View key={a.id} style={[styles.ticketDot, { backgroundColor: on ? '#fff' : vivid(a.category) }]} />
+              ))}
+              {acts.length === 0 ? (
+                <View style={[styles.ticketDot, { backgroundColor: on ? '#ffffff66' : '#D6D3E6' }]} />
+              ) : null}
+            </View>
+          </Pressable>
+        );
+      })}
+    </ScrollView>
+  );
+}
+
+function DayHero({
+  day,
+  index,
+  count,
+  info,
+  today,
+  onPrev,
+  onNext,
+  wide,
+}: {
+  day: string;
+  index: number;
+  count: number;
+  wide: boolean;
+  info: DayInfo;
+  today: string;
+  onPrev?: () => void;
+  onNext?: () => void;
+}) {
+  const r = info.est ? info.spent / info.est : 0;
+  const over = info.est > 0 && info.spent > info.est;
+  const tone = moneyTone(info.spent, info.est);
+  const when = day === today ? 'Hôm nay' : day < today ? 'Đã đi' : 'Sắp tới';
+  return (
+    <View style={styles.hero}>
+      <View style={styles.heroSun} />
+      <View style={styles.heroDot} />
+      {wide ? (
+        <PaperPlane size={20} color="#fff" trailColor="#fff" style={{ position: 'absolute', right: 112, top: 22 }} />
+      ) : null}
+      <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10 }}>
+        <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <Text style={styles.heroEyebrow}>
+              Ngày {index + 1}/{count}
+            </Text>
+            <View style={[styles.heroWhen, day === today && { backgroundColor: palette.sun }]}>
+              <Text style={[styles.heroWhenText, day === today && { color: palette.sunDark }]}>{when}</Text>
+            </View>
+          </View>
+          <Text style={styles.heroTitle}>{dayLabel(day)}</Text>
+          <Text style={styles.heroRoute} numberOfLines={2}>
+            {info.places.length ? info.places.slice(0, 4).join('  ›  ') : 'Chưa có địa điểm nào trong ngày'}
+          </Text>
+        </View>
+        <View style={{ flexDirection: 'row', gap: 6, zIndex: 2 }}>
+          <HeroArrow icon="chevronLeft" label="Ngày trước" onPress={onPrev} />
+          <HeroArrow icon="chevronRight" label="Ngày sau" onPress={onNext} />
+        </View>
+      </View>
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <HeroStat label="Đi · về" value={info.span ?? '—'} grow={1.7} />
+        <HeroStat label="Hoạt động" value={String(info.acts.length)} />
+        <HeroStat label="Đã chi" value={formatMoneyShort(info.spent)} />
+      </View>
+      <View style={{ gap: 8 }}>
+        <View style={styles.heroTrack}>
+          <View
+            style={[
+              styles.heroFill,
+              { width: `${Math.min(100, r * 100)}%`, backgroundColor: over ? palette.coral : palette.sun },
+            ]}
+          />
+        </View>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+          <Text style={styles.heroSmall}>
+            {formatMoneyShort(info.spent)} / {formatMoneyShort(info.est)} dự kiến
+          </Text>
+          <View style={[styles.chip, { backgroundColor: tone.bg }]}>
+            <Text style={[styles.chipText, { color: tone.fg }]}>{tone.text}</Text>
+          </View>
+        </View>
+      </View>
+    </View>
+  );
+}
+
+function HeroArrow({ icon, label, onPress }: { icon: IconName; label: string; onPress?: () => void }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      disabled={!onPress}
+      onPress={onPress}
+      style={({ pressed }) => [
+        styles.heroArrow,
+        !onPress && { opacity: 0.35 },
+        pressed && { backgroundColor: 'rgba(255,255,255,0.32)' },
+      ]}>
+      <Icon name={icon} size={18} color="#fff" strokeWidth={2.6} />
+    </Pressable>
+  );
+}
+
+function HeroStat({ label, value, grow }: { label: string; value: string; grow?: number }) {
+  return (
+    <View style={[styles.heroStat, grow ? { flex: grow } : null]}>
+      <Text style={styles.heroStatLabel} numberOfLines={1}>
+        {label}
+      </Text>
+      <Text style={styles.heroStatValue} numberOfLines={1}>
+        {value}
+      </Text>
+    </View>
+  );
+}
+
+function NextUp({ timed, now }: { timed: Activity[]; now: number }) {
+  const t = useTrip();
+  const live = timed.find((a) => {
+    const s = toMin(a.start_time)!;
+    const e = toMin(a.end_time) ?? s + 60;
+    return now >= s && now < e;
+  });
+  const next = timed.find((a) => toMin(a.start_time)! > now);
+  const a = live ?? next;
+  if (!a) {
+    if (!timed.length) return null;
+    return (
+      <View style={[styles.nextCard, { backgroundColor: palette.mintLight }]}>
+        <View style={[styles.nextIcon, { backgroundColor: palette.mint }]}>
+          <Icon name="moon" size={18} color="#fff" />
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={[styles.nextEyebrow, { color: palette.mintDark }]}>Xong lịch hôm nay</Text>
+          <Text style={styles.nextTitle}>Nghỉ ngơi thôi, mai đi tiếp!</Text>
+        </View>
+      </View>
+    );
+  }
+  const c = CATEGORIES[a.category];
+  const place = a.place_id ? t.places.find((p) => p.id === a.place_id) : undefined;
+  const wait = toMin(a.start_time)! - now;
+  const wh = Math.floor(wait / 60);
+  return (
+    <View style={[styles.nextCard, { backgroundColor: live ? palette.coral : palette.coralLight }]}>
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => t.openEditor({ kind: 'activity', activity: a })}
+        style={{ flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+      <View style={[styles.nextIcon, { backgroundColor: live ? '#fff' : palette.coral }]}>
+        <Icon name={c.icon} size={18} color={live ? palette.coral : '#fff'} />
+      </View>
+      <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
+        <Text style={[styles.nextEyebrow, live && { color: '#FFE8E1' }]}>
+          {live ? 'Đang diễn ra' : `Tiếp theo · còn ${wh ? `${wh} giờ ` : ''}${wait % 60} phút`}
+        </Text>
+        <Text style={[styles.nextTitle, live && { color: '#fff' }]} numberOfLines={1}>
+          {a.title}
+        </Text>
+        <Text style={[styles.nextSub, live && { color: '#FFE8E1' }]} numberOfLines={1}>
+          {hhmm(a.start_time)}
+          {a.end_time ? `–${hhmm(a.end_time)}` : ''}
+          {place ? ` · ${place.name}` : ''}
+        </Text>
+      </View>
+      </Pressable>
+      {place ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Xem trên bản đồ"
+          onPress={() => t.showPlace(place.id)}
+          hitSlop={6}
+          style={[styles.nextMap, live && { backgroundColor: 'rgba(255,255,255,0.22)' }]}>
+          <Icon name="mapPin" size={16} color={live ? '#fff' : palette.coralDark} />
+        </Pressable>
+      ) : null}
+    </View>
+  );
+}
+
+function UntimedCard({ list }: { list: Activity[] }) {
+  const t = useTrip();
+  return (
+    <View style={styles.card}>
+      <View style={styles.cardHead}>
+        <Text style={[styles.cardTitle, { flex: 1 }]}>Chưa xếp giờ</Text>
+        <Text style={styles.cardCount}>{list.length}</Text>
+      </View>
+      <View style={{ gap: 8 }}>
+        {list.map((a) => {
+          const c = CATEGORIES[a.category];
+          const actual = t.actualByActivity.get(a.id);
           return (
             <Pressable
-              key={d}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: on }}
-              accessibilityLabel={dayLabel(d)}
-              onPress={() => setDay(d)}
-              style={[styles.dayPill, on && { backgroundColor: colors.accent }]}>
-              <Text style={[styles.pillDow, on && { color: '#fff' }]}>
-                {dow(d)}
-                {d === today ? ' · nay' : ''}
-              </Text>
-              <Text style={[styles.pillNum, on && { color: '#fff' }]}>{parseISODate(d).getDate()}</Text>
-              <Text style={[styles.pillEst, on && { color: '#fff' }]}>{formatMoneyShort(stats(d).est)}</Text>
-              <View style={styles.pillDots}>
-                {activitiesOn(t.activities, d)
-                  .slice(0, 6)
-                  .map((a) => (
-                    <View
-                      key={a.id}
-                      style={[styles.pillDot, { backgroundColor: on ? '#fff' : CATEGORIES[a.category].color }]}
-                    />
-                  ))}
+              key={a.id}
+              accessibilityRole="button"
+              onPress={() => t.openEditor({ kind: 'activity', activity: a })}
+              style={[styles.untimed, { backgroundColor: c.bg }]}>
+              <View style={[styles.catChip, { backgroundColor: vivid(a.category) }]}>
+                <Icon name={c.icon} size={13} color="#fff" />
               </View>
+              <Text style={styles.untimedTitle} numberOfLines={1}>
+                {a.title}
+              </Text>
+              <Text style={[styles.untimedMoney, { color: c.color }]}>
+                {actual != null ? formatMoneyShort(actual) : a.est_cost ? `~${formatMoneyShort(a.est_cost)}` : ''}
+              </Text>
             </Pressable>
           );
         })}
-      </ScrollView>
+      </View>
+    </View>
+  );
+}
 
-      <View style={styles.summary}>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
-          <Text style={{ fontFamily: font.extrabold, fontSize: 16, color: colors.ink }}>{dayLabel(day)}</Text>
-          <Text style={{ fontFamily: font.bold, fontSize: 12, color: s.act ? ratioTone(r) : colors.muted }}>
-            {s.act === 0
-              ? `${s.n} hoạt động`
-              : delta > 0
-                ? `Vượt ${formatMoneyShort(delta)}`
-                : `Dưới dự kiến ${formatMoneyShort(-delta)}`}
+function MixCard({
+  estBy,
+  spentBy,
+}: {
+  estBy: Partial<Record<Category, number>>;
+  spentBy: Partial<Record<Category, number>>;
+}) {
+  const cats = CATEGORY_ORDER.filter((k) => estBy[k] || spentBy[k]);
+  if (!cats.length) return null;
+  const max = Math.max(1, ...cats.map((k) => Math.max(estBy[k] ?? 0, spentBy[k] ?? 0)));
+  return (
+    <View style={styles.card}>
+      <View style={styles.cardHead}>
+        <Text style={[styles.cardTitle, { flex: 1 }]}>Tiền đi đâu</Text>
+        <Legend swatch="#D8D2FF" label="Dự kiến" />
+        <Legend swatch={palette.purple} label="Đã chi" />
+      </View>
+      <CategoryMix by={estBy} height={10} />
+      <View style={{ gap: 10, marginTop: 4 }}>
+        {cats.map((k) => {
+          const c = CATEGORIES[k];
+          const e = estBy[k] ?? 0;
+          const s = spentBy[k] ?? 0;
+          return (
+            <View key={k} style={{ gap: 5 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <View style={[styles.catChip, { backgroundColor: vivid(k) }]}>
+                  <Icon name={c.icon} size={12} color="#fff" />
+                </View>
+                <Text style={styles.mixName}>{c.name}</Text>
+                <Text style={[styles.mixMoney, s > e && e > 0 && { color: palette.coralDark }]}>
+                  {formatMoneyShort(s)} / {formatMoneyShort(e)}
+                </Text>
+              </View>
+              <View style={styles.mixTrack}>
+                <View style={[styles.mixBar, { width: `${(e / max) * 100}%`, backgroundColor: `${vivid(k)}40` }]} />
+                <View style={[styles.mixBar, { width: `${(s / max) * 100}%`, backgroundColor: vivid(k) }]} />
+              </View>
+            </View>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
+function HourGrid({ day, timed, now }: { day: string; timed: Activity[]; now: number }) {
+  const t = useTrip();
+  const today = todayISO();
+  const { h0, h1 } = hourRange(timed);
+  const L = lanes(timed);
+  const height = (h1 - h0) * PX;
+  const showNow = day === today && now >= h0 * 60 && now <= h1 * 60;
+  const [width, setWidth] = useState(0);
+  const placeOf = (id: string | null) => (id ? t.places.find((p) => p.id === id) : undefined);
+
+  return (
+    <View style={styles.card}>
+      <View style={styles.cardHead}>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={styles.cardTitle}>Theo giờ</Text>
+          <Text style={styles.cardHint}>
+            {t.canEdit ? 'Chạm giờ trống để thêm' : 'Chạm hoạt động để xem'}
           </Text>
         </View>
-        <View style={{ flexDirection: 'row', gap: 8 }}>
-          <StatBox label="Dự kiến" value={formatMoneyShort(s.est)} />
-          <StatBox label="Đã chi" value={formatMoneyShort(s.act)} />
-          <StatBox label="Đi · về" value={s.span} grow={1.7} />
-        </View>
-        <Bar pct={r * 100} color={ratioBar(r, colors.green)} />
+        {t.canEdit ? (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => t.openEditor({ kind: 'activity', day })}
+            style={({ pressed }) => [styles.addBtn, pressed && { transform: [{ scale: 0.96 }] }]}>
+            <Icon name="plus" size={15} color="#fff" strokeWidth={2.8} />
+            <Text style={styles.addBtnText}>Thêm</Text>
+          </Pressable>
+        ) : null}
       </View>
 
-      {t.canEdit ? (
-        <DashedButton title="Thêm hoạt động vào ngày này" onPress={() => t.openEditor({ kind: 'activity', day })} />
-      ) : null}
-
-      {untimed.length ? (
-        <View style={{ gap: 8 }}>
-          <Text style={styles.caps}>Chưa xếp giờ</Text>
-          {untimed.map((a) => {
-            const look = blockLook(a, t.actualByActivity.get(a.id));
+      {timed.length === 0 ? (
+        <Animated.View entering={FadeInUp} style={styles.emptyDay}>
+          <View style={styles.emptyIcon}>
+            <Icon name="sun" size={26} color={palette.sunDark} />
+          </View>
+          <Text style={styles.emptyTitle}>Một ngày tự do</Text>
+          <Text style={styles.emptyText}>Chưa có hoạt động nào được xếp giờ.</Text>
+        </Animated.View>
+      ) : (
+        <View
+          style={{ height, position: 'relative', marginTop: 12, marginBottom: 4 }}
+          onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+          {Array.from({ length: h1 - h0 + 1 }, (_, i) => h0 + i).map((h) => {
+            const night = h < 6 || h >= 18;
             return (
               <Pressable
-                key={a.id}
-                accessibilityRole="button"
-                onPress={() => t.openEditor({ kind: 'activity', activity: a })}
-                style={[
-                  styles.untimed,
-                  { borderColor: look.c.color, borderStyle: look.border, backgroundColor: look.bg },
+                key={h}
+                disabled={!t.canEdit || h === h1}
+                accessibilityLabel={`Thêm hoạt động lúc ${h}:00`}
+                onPress={() => t.openEditor({ kind: 'activity', day, start: fromMin(h * 60) })}
+                style={({ pressed }) => [
+                  styles.hourRow,
+                  { top: (h - h0) * PX, height: h === h1 ? 1 : PX },
+                  pressed && h !== h1 ? { backgroundColor: palette.purpleLight } : null,
                 ]}>
-                <Icon name={look.c.icon} size={16} color={look.c.color} />
-                <Text style={styles.blockTitle} numberOfLines={1}>
-                  {a.title}
-                </Text>
-                <Pill look={look} />
+                <View style={styles.hourLabelBox}>
+                  <Text style={[styles.hourLabel, night && { color: '#8C84D6' }]}>
+                    {String(h % 24).padStart(2, '0')}:00
+                  </Text>
+                  {h === 6 ? (
+                    <Icon name="sun" size={11} color={palette.sun} />
+                  ) : h === 18 ? (
+                    <Icon name="moon" size={11} color="#8C84D6" />
+                  ) : null}
+                </View>
+                <View style={[styles.hourLine, night && h !== h1 && styles.hourNight]} />
               </Pressable>
             );
           })}
-        </View>
-      ) : null}
 
-      {timed.length === 0 && untimed.length === 0 ? (
-        <Animated.View entering={FadeInUp} style={styles.emptyDay}>
-          <Icon name="calendar" size={28} color={colors.muted} />
-          <Text style={styles.emptyText}>Ngày này chưa có hoạt động nào.</Text>
-        </Animated.View>
-      ) : null}
-
-      {timed.length ? (
-        <View style={{ height, position: 'relative' }} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
-          {Array.from({ length: h1 - h0 + 1 }, (_, i) => h0 + i).map((h) => (
-            <Pressable
-              key={h}
-              disabled={!t.canEdit || h === h1}
-              accessibilityLabel={`Thêm hoạt động lúc ${h}:00`}
-              onPress={() => t.openEditor({ kind: 'activity', day, start: fromMin(h * 60) })}
-              style={[styles.hourRow, { top: (h - h0) * PX, height: h === h1 ? 1 : PX }]}>
-              <Text style={styles.hourLabel}>{String(h % 24).padStart(2, '0')}:00</Text>
-              <View style={styles.hourLine} />
-            </Pressable>
-          ))}
           {width > 0
             ? timed.slice(1).map((b, i) => {
                 const a = timed[i];
-                const pa = a.place_id ? t.places.find((p) => p.id === a.place_id) : undefined;
-                const pb = b.place_id ? t.places.find((p) => p.id === b.place_id) : undefined;
+                const pa = placeOf(a.place_id);
+                const pb = placeOf(b.place_id);
                 const end = toMin(a.end_time) ?? (toMin(a.start_time) ?? 0) + 60;
                 const gap = (toMin(b.start_time) ?? 0) - end;
                 if (!pa || !pb || pa.id === pb.id || gap < 40) return null;
@@ -326,8 +685,8 @@ function DayView({ day, setDay }: { day: string; setDay: (d: string) => void }) 
                   <View
                     key={`leg${b.id}`}
                     pointerEvents="none"
-                    style={[styles.gapLeg, { top: ((end + gap / 2 - h0 * 60) * PX) / 60 - 11 }]}>
-                    <Icon name={m < 900 ? 'walk' : 'catGo'} size={12} color={colors.muted} />
+                    style={[styles.gapLeg, { top: ((end + gap / 2 - h0 * 60) * PX) / 60 - 12 }]}>
+                    <Icon name={m < 900 ? 'walk' : 'catGo'} size={12} color={palette.skyDark} />
                     <Text style={styles.gapLegText}>
                       {formatDistance(m / 1.3)} · {mins} phút {m < 900 ? 'đi bộ' : 'đi xe'}
                     </Text>
@@ -335,32 +694,30 @@ function DayView({ day, setDay }: { day: string; setDay: (d: string) => void }) 
                 );
               })
             : null}
-          {showNow ? (
-            <View pointerEvents="none" style={[styles.nowLine, { top: ((nowMin - h0 * 60) * PX) / 60 }]}>
-              <Animated.View entering={ZoomIn} style={styles.nowDot} />
-              <Text style={styles.nowText}>Bây giờ {fromMin(nowMin)}</Text>
-            </View>
-          ) : null}
+
           {width > 0
             ? timed.map((a, idx) => {
                 const st = toMin(a.start_time)!;
                 const en = Math.max(toMin(a.end_time) ?? st + 60, st + 30);
                 const ln = L[a.id];
                 const colW = (width - GUTTER) / ln.n;
-                const look = blockLook(a, t.actualByActivity.get(a.id));
-                const h = Math.max(42, ((en - st) * PX) / 60 - 3);
-                const place = placeName(a.place_id);
-                const ended = day < today || (day === today && nowMin >= en);
-                const live = day === today && nowMin >= st && nowMin < en;
+                const c = CATEGORIES[a.category];
+                const actual = t.actualByActivity.get(a.id);
+                const done = actual != null;
+                const h = Math.max(46, ((en - st) * PX) / 60 - 4);
+                const place = placeOf(a.place_id);
+                const ended = day < today || (day === today && now >= en);
+                const live = day === today && now >= st && now < en;
+                const narrow = colW < 160;
                 return (
                   <Animated.View
                     key={a.id}
-                    entering={FadeInDown.delay(idx * 40).duration(380)}
+                    entering={FadeInDown.delay(idx * 45).duration(380)}
                     style={{
                       position: 'absolute',
                       left: GUTTER + colW * ln.lane,
-                      width: colW - 3,
-                      top: ((st - h0 * 60) * PX) / 60,
+                      width: colW - 4,
+                      top: ((st - h0 * 60) * PX) / 60 + 2,
                       height: h,
                     }}>
                     <Pressable
@@ -369,31 +726,53 @@ function DayView({ day, setDay }: { day: string; setDay: (d: string) => void }) 
                       onPress={() => t.openEditor({ kind: 'activity', activity: a })}
                       style={({ pressed }) => [
                         styles.block,
-                        {
-                          borderColor: `${look.c.color}66`,
-                          borderStyle: look.border,
-                          backgroundColor: look.bg,
-                          opacity: pressed ? 0.85 : 1,
-                        },
+                        done
+                          ? { backgroundColor: c.bg, borderColor: c.bg }
+                          : { backgroundColor: '#fff', borderColor: `${vivid(a.category)}AA`, borderStyle: 'dashed' },
                         live && styles.blockLive,
+                        { opacity: pressed ? 0.85 : 1 },
                       ]}>
-                      <View style={[styles.stripe, { backgroundColor: look.c.color }]} />
-                      <View
-                        style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 6, alignItems: 'center' }}>
-                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, flexShrink: 1 }}>
-                          <Icon name={ended ? 'check' : look.c.icon} size={13} color={look.c.color} strokeWidth={ended ? 3 : 2} />
-                          <Text style={[styles.blockRange, { color: look.c.color }]} numberOfLines={1}>
-                            {hhmm(a.start_time)}–{a.end_time ? hhmm(a.end_time) : '?'}
-                          </Text>
+                      <View style={[styles.stripe, { backgroundColor: vivid(a.category) }]} />
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                        <View style={[styles.blockChip, { backgroundColor: vivid(a.category) }]}>
+                          <Icon
+                            name={ended ? 'check' : c.icon}
+                            size={11}
+                            color="#fff"
+                            strokeWidth={ended ? 3.2 : 2.2}
+                          />
                         </View>
-                        {h > 48 || ln.n === 1 ? <Pill look={look} /> : null}
+                        <Text style={[styles.blockRange, { color: c.color }]} numberOfLines={1}>
+                          {hhmm(a.start_time)}
+                          {a.end_time ? `–${hhmm(a.end_time)}` : ''}
+                        </Text>
+                        {live ? (
+                          <View style={styles.liveTag}>
+                            <Text style={styles.liveTagText}>Đang diễn ra</Text>
+                          </View>
+                        ) : null}
+                        <View style={{ flex: 1 }} />
+                        {!narrow || h > 70 ? (
+                          <Text
+                            style={[
+                              styles.blockMoney,
+                              done
+                                ? { color: c.color }
+                                : { color: palette.sunDark, backgroundColor: palette.sunLight },
+                            ]}
+                            numberOfLines={1}>
+                            {done ? formatMoneyShort(actual) : a.est_cost ? `~${formatMoneyShort(a.est_cost)}` : 'Free'}
+                          </Text>
+                        ) : null}
                       </View>
-                      <Text style={styles.blockTitleCol} numberOfLines={1}>
+                      <Text style={styles.blockTitle} numberOfLines={h > 84 ? 2 : 1}>
                         {a.title}
                       </Text>
-                      {h > 62 && (a.note || place) ? (
-                        <Text style={styles.blockNote} numberOfLines={h > 90 ? 2 : 1}>
-                          {place ? <Text style={{ color: colors.accent, fontFamily: font.semibold }}>{place}</Text> : null}
+                      {h > 66 && (place || a.note) ? (
+                        <Text style={styles.blockNote} numberOfLines={h > 110 ? 2 : 1}>
+                          {place ? (
+                            <Text style={{ color: colors.accent, fontFamily: font.bold }}>{place.name}</Text>
+                          ) : null}
                           {place && a.note ? ' · ' : ''}
                           {a.note}
                         </Text>
@@ -403,160 +782,356 @@ function DayView({ day, setDay }: { day: string; setDay: (d: string) => void }) 
                 );
               })
             : null}
-        </View>
-      ) : null}
-    </Animated.View>
-  );
-}
 
-function Pill({ look }: { look: ReturnType<typeof blockLook> }) {
-  return (
-    <View style={[styles.pill, { backgroundColor: look.pillBg, borderColor: look.pillBd }]}>
-      <Text style={[styles.pillText, { color: look.pillFg }]} numberOfLines={1}>
-        {look.pill}
-      </Text>
+          {showNow ? (
+            <View pointerEvents="none" style={[styles.nowLine, { top: ((now - h0 * 60) * PX) / 60 }]}>
+              <Animated.View entering={ZoomIn} style={styles.nowDot} />
+              <Text style={styles.nowText}>{fromMin(now)}</Text>
+            </View>
+          ) : null}
+        </View>
+      )}
     </View>
   );
 }
 
 /* ------------------------------------------------------------------ week */
 
-function WeekView({ tripEst, open }: { tripEst: number; open: (d: string) => void }) {
+function WeekView({ open, wide }: { open: (d: string) => void; wide: boolean }) {
   const t = useTrip();
-  const stats = useDayStats();
+  const info = useDayInfo();
   const today = todayISO();
+  const now = useNow();
   const pages = Math.ceil(t.days.length / 7);
   const startPage = Math.max(0, Math.floor(Math.max(0, t.days.indexOf(today)) / 7));
   const [page, setPage] = useState(startPage);
   const days = t.days.slice(page * 7, page * 7 + 7);
-  const acts = t.activities.filter((a) => days.includes(a.day) && a.start_time);
-  const { h0, h1 } = hourRange(acts);
-  const height = (h1 - h0) * PXW;
-  const used = new Set(t.activities.map((a) => a.category));
+  const infos = days.map((d) => info(d));
+  const acts = infos.flatMap((x) => x.timed);
+  const r = hourRange(acts, 8, 21);
+  const H0 = Math.floor(r.h0 / 3) * 3;
+  const H1 = Math.min(24, Math.ceil(r.h1 / 3) * 3);
+  const ticks = Array.from({ length: (H1 - H0) / 3 + 1 }, (_, i) => H0 + i * 3);
+  const pos = (m: number) => `${((m - H0 * 60) / ((H1 - H0) * 60)) * 100}%` as const;
+  const maxMoney = Math.max(1, ...infos.map((x) => Math.max(x.est, x.spent)));
+  const weekEst = infos.reduce((s, x) => s + x.est, 0);
+  const weekSpent = infos.reduce((s, x) => s + x.spent, 0);
+  const used = new Set(acts.map((a) => a.category));
+  const busiest = days.reduce((b, d, i) => (infos[i].acts.length > infos[days.indexOf(b)].acts.length ? d : b), days[0]);
+  const priciest = days.reduce((b, d, i) => (Math.max(infos[i].spent, infos[i].est) > Math.max(infos[days.indexOf(b)].spent, infos[days.indexOf(b)].est) ? d : b), days[0]);
+  const bi = infos[days.indexOf(busiest)];
+  const pi = infos[days.indexOf(priciest)];
+
+  const tiles = (
+    <View style={styles.tiles}>
+      <Tile
+        icon="sparkle"
+        bg={palette.sunLight}
+        fg={palette.sunDark}
+        dot={palette.sun}
+        label="Ngày bận nhất"
+        value={`${dow(busiest)} ${dayShort(busiest)}`}
+        sub={`${bi.acts.length} hoạt động`}
+        onPress={() => open(busiest)}
+      />
+      <Tile
+        icon="wallet"
+        bg={palette.coralLight}
+        fg={palette.coralDark}
+        dot={palette.coral}
+        label="Tốn nhất"
+        value={`${dow(priciest)} ${dayShort(priciest)}`}
+        sub={formatMoneyShort(Math.max(pi.spent, pi.est))}
+        onPress={() => open(priciest)}
+      />
+      <Tile
+        icon="chart"
+        bg={weekSpent > weekEst ? palette.coralLight : palette.mintLight}
+        fg={weekSpent > weekEst ? palette.coralDark : palette.mintDark}
+        dot={weekSpent > weekEst ? palette.coral : palette.mint}
+        label={pages > 1 ? 'Tuần này' : 'Cả chuyến'}
+        value={formatMoneyShort(weekSpent)}
+        sub={`trên ${formatMoneyShort(weekEst)}`}
+      />
+    </View>
+  );
+
+  const chart = (
+    <View style={styles.card}>
+      <View style={{ gap: 2 }}>
+        <Text style={styles.cardTitle}>Chi tiêu từng ngày</Text>
+        <Text style={styles.cardHint}>
+          Đã chi {formatMoneyShort(weekSpent)} / {formatMoneyShort(weekEst)} dự kiến
+        </Text>
+      </View>
+      <View style={styles.chart}>
+        {days.map((d, i) => {
+          const x = infos[i];
+          const over = x.est > 0 && x.spent > x.est;
+          const isToday = d === today;
+          return (
+            <Pressable
+              key={d}
+              accessibilityRole="button"
+              accessibilityLabel={dayLabel(d)}
+              onPress={() => open(d)}
+              style={({ pressed }) => [styles.chartCol, pressed && { opacity: 0.7 }]}>
+              <Text style={[styles.chartVal, over && { color: palette.coralDark }]} numberOfLines={1}>
+                {formatMoneyShort(x.spent || x.est)}
+              </Text>
+              <View style={styles.chartBars}>
+                <Animated.View
+                  entering={FadeInUp.delay(i * 50).duration(420)}
+                  style={[
+                    styles.chartBar,
+                    { height: `${Math.max(4, (x.est / maxMoney) * 100)}%`, backgroundColor: '#D8D2FF' },
+                  ]}
+                />
+                <Animated.View
+                  entering={FadeInUp.delay(80 + i * 50).duration(420)}
+                  style={[
+                    styles.chartBar,
+                    {
+                      height: `${x.spent ? Math.max(4, (x.spent / maxMoney) * 100) : 0}%`,
+                      backgroundColor: over ? palette.coral : palette.purple,
+                    },
+                  ]}
+                />
+              </View>
+              <View style={[styles.chartDay, isToday && { backgroundColor: palette.coral }]}>
+                <Text style={[styles.chartDow, isToday && { color: '#fff' }]}>{dow(d)}</Text>
+                <Text style={[styles.chartNum, isToday && { color: '#fff' }]}>{parseISODate(d).getDate()}</Text>
+              </View>
+            </Pressable>
+          );
+        })}
+      </View>
+      <View style={styles.legendRow}>
+        <Legend swatch="#D8D2FF" label="Dự kiến" />
+        <Legend swatch={palette.purple} label="Đã chi" />
+        <Legend swatch={palette.coral} label="Vượt dự kiến" />
+      </View>
+    </View>
+  );
+
+  const rhythm = (
+    <View style={styles.card}>
+      <View style={{ gap: 2 }}>
+        <Text style={styles.cardTitle}>Nhịp từng ngày</Text>
+        <Text style={styles.cardHint}>Mỗi dải là một ngày. Chạm để xem chi tiết theo giờ.</Text>
+      </View>
+      <View style={{ flexDirection: 'row', marginTop: 4 }}>
+        <View style={{ width: 54 }} />
+        <View style={{ flex: 1, height: 14, position: 'relative' }}>
+          {ticks.map((h) => (
+            <Text key={h} style={[styles.tick, { left: pos(h * 60) }]}>
+              {String(h).padStart(2, '0')}
+            </Text>
+          ))}
+        </View>
+      </View>
+      <View style={{ gap: 8 }}>
+        {days.map((d, i) => {
+          const x = infos[i];
+          const isToday = d === today;
+          return (
+            <Animated.View key={d} entering={FadeInDown.delay(i * 45).duration(360)}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={dayLabel(d)}
+                onPress={() => open(d)}
+                style={({ pressed }) => [styles.weekRow, pressed && { backgroundColor: palette.purpleLight }]}>
+                <View
+                  style={[
+                    styles.weekBadge,
+                    d < today && { backgroundColor: palette.purpleLight },
+                    isToday && { backgroundColor: palette.coral },
+                  ]}>
+                  <Text style={[styles.weekBadgeDow, isToday && { color: '#fff' }]}>{dow(d)}</Text>
+                  <Text style={[styles.weekBadgeNum, isToday && { color: '#fff' }]}>
+                    {parseISODate(d).getDate()}
+                  </Text>
+                </View>
+                <View style={{ flex: 1, minWidth: 0, gap: 5 }}>
+                  <View style={styles.track}>
+                    {ticks.slice(1, -1).map((h) => (
+                      <View key={h} style={[styles.trackTick, { left: pos(h * 60) }]} />
+                    ))}
+                    {x.timed.map((a) => {
+                      const s = toMin(a.start_time)!;
+                      const e = Math.max(toMin(a.end_time) ?? s + 60, s + 20);
+                      const done = t.actualByActivity.has(a.id);
+                      return (
+                        <View
+                          key={a.id}
+                          style={[
+                            styles.seg,
+                            {
+                              left: pos(Math.max(s, H0 * 60)),
+                              width: `${((Math.min(e, H1 * 60) - Math.max(s, H0 * 60)) / ((H1 - H0) * 60)) * 100}%`,
+                            },
+                            done
+                              ? { backgroundColor: vivid(a.category) }
+                              : {
+                                  backgroundColor: '#fff',
+                                  borderWidth: 1.5,
+                                  borderStyle: 'dashed',
+                                  borderColor: vivid(a.category),
+                                },
+                          ]}>
+                          <Icon
+                            name={CATEGORIES[a.category].icon}
+                            size={11}
+                            color={done ? '#fff' : CATEGORIES[a.category].color}
+                          />
+                        </View>
+                      );
+                    })}
+                    {isToday && now >= H0 * 60 && now <= H1 * 60 ? (
+                      <View style={[styles.trackNow, { left: pos(now) }]} />
+                    ) : null}
+                  </View>
+                  <Text style={styles.weekLine} numberOfLines={1}>
+                    {x.acts.length ? (
+                      <>
+                        <Text style={{ fontFamily: font.bold, color: colors.ink }}>{x.acts.length} hoạt động</Text>
+                        {x.places.length ? ` · ${x.places.slice(0, 3).join(', ')}` : ''}
+                      </>
+                    ) : (
+                      'Ngày tự do'
+                    )}
+                  </Text>
+                </View>
+              </Pressable>
+            </Animated.View>
+          );
+        })}
+      </View>
+      <View style={styles.legendRow}>
+        {CATEGORY_ORDER.filter((k) => used.has(k)).map((k) => (
+          <Legend key={k} swatch={vivid(k)} label={CATEGORIES[k].name} />
+        ))}
+        <Legend swatch="#fff" dashed label="Chưa chi" />
+      </View>
+    </View>
+  );
 
   return (
-    <Animated.View entering={FadeIn.duration(250)} style={{ gap: 12 }}>
-      <Text style={styles.weekIntro}>
-        Cả chuyến ước tính <Text style={styles.b}>{formatMoney(tripEst)}</Text> · đã chi{' '}
-        <Text style={styles.b}>{formatMoney(t.spentTotal)}</Text>. Chạm vào ngày để xem chi tiết.
-      </Text>
+    <Animated.View entering={FadeIn.duration(250)} style={{ gap: 14 }}>
       {pages > 1 ? (
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-          <Button
-            title="Tuần trước"
-            kind="ghost"
-            size="sm"
-            icon="arrowLeft"
-            disabled={page === 0}
-            onPress={() => setPage(page - 1)}
-          />
-          <Text style={styles.caps}>
-            Tuần {page + 1}/{pages}
+        <View style={styles.pager}>
+          <PagerBtn icon="chevronLeft" label="Tuần trước" disabled={page === 0} onPress={() => setPage(page - 1)} />
+          <Text style={styles.pagerText}>
+            Tuần {page + 1}/{pages} · {dayShort(days[0])} – {dayShort(days[days.length - 1])}
           </Text>
-          <Button
-            title="Tuần sau"
-            kind="ghost"
-            size="sm"
-            iconRight="arrowRight"
+          <PagerBtn
+            icon="chevronRight"
+            label="Tuần sau"
             disabled={page === pages - 1}
             onPress={() => setPage(page + 1)}
           />
         </View>
       ) : null}
-      <View style={styles.weekCard}>
-        <View style={{ flexDirection: 'row', gap: 4, marginBottom: 8 }}>
-          <View style={{ width: 34 }} />
-          {days.map((d) => {
-            const isToday = d === today;
-            return (
-              <Pressable
-                key={d}
-                accessibilityRole="button"
-                accessibilityLabel={dayLabel(d)}
-                onPress={() => open(d)}
-                style={[styles.weekHead, isToday && { backgroundColor: colors.accent }]}>
-                <Text style={[styles.weekDow, isToday && { color: '#fff' }]}>{dow(d)}</Text>
-                <Text style={[styles.weekNum, isToday && { color: '#fff' }]}>{parseISODate(d).getDate()}</Text>
-                <Text style={[styles.weekEst, isToday && { color: '#fff' }]} numberOfLines={1}>
-                  {formatMoneyShort(stats(d).est)}
-                </Text>
-              </Pressable>
-            );
-          })}
+      {tiles}
+      {wide ? (
+        <View style={{ flexDirection: 'row', gap: 14, alignItems: 'flex-start' }}>
+          <View style={{ flex: 1.6, minWidth: 0 }}>{rhythm}</View>
+          <View style={{ flex: 1, minWidth: 0 }}>{chart}</View>
         </View>
-        <View style={{ flexDirection: 'row', gap: 4 }}>
-          <View style={{ width: 34, height }}>
-            {Array.from({ length: Math.floor((h1 - h0) / 3) + 1 }, (_, i) => h0 + i * 3).map((h) => (
-              <Text key={h} style={[styles.weekHour, { top: (h - h0) * PXW - 6 }]}>
-                {String(h % 24).padStart(2, '0')}
-              </Text>
-            ))}
-          </View>
-          {days.map((d) => (
-            <Pressable key={d} onPress={() => open(d)} style={[styles.weekCol, { height }]}>
-              {Array.from({ length: h1 - h0 }, (_, i) => (
-                <View key={i} style={[styles.weekGrid, { top: i * PXW }]} />
-              ))}
-              {activitiesOn(acts, d).map((a, i) => {
-                const st = toMin(a.start_time)!;
-                const en = Math.max(toMin(a.end_time) ?? st + 60, st + 30);
-                const look = blockLook(a, t.actualByActivity.get(a.id));
-                return (
-                  <Animated.View
-                    key={a.id}
-                    entering={FadeIn.delay(i * 30)}
-                    style={[
-                      styles.weekBlock,
-                      {
-                        top: ((st - h0 * 60) * PXW) / 60,
-                        height: Math.max(14, ((en - st) * PXW) / 60 - 2),
-                        backgroundColor: look.done ? look.c.color : '#fff',
-                        borderColor: look.c.color,
-                        borderStyle: look.border,
-                      },
-                    ]}>
-                    <Text
-                      style={[styles.weekBlockText, { color: look.done ? '#fff' : look.c.color }]}
-                      numberOfLines={2}>
-                      {a.title}
-                    </Text>
-                  </Animated.View>
-                );
-              })}
-            </Pressable>
-          ))}
-        </View>
-      </View>
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
-        {CATEGORY_ORDER.filter((k) => used.has(k)).map((k) => (
-          <View key={k} style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-            <View style={{ width: 10, height: 10, borderRadius: 3, backgroundColor: CATEGORIES[k].color }} />
-            <Text style={{ fontFamily: font.medium, fontSize: 11, color: '#3B3660' }}>{CATEGORIES[k].name}</Text>
-          </View>
-        ))}
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-          <View
-            style={{
-              width: 10,
-              height: 10,
-              borderRadius: 3,
-              borderWidth: 1.5,
-              borderStyle: 'dashed',
-              borderColor: colors.muted,
-            }}
-          />
-          <Text style={{ fontFamily: font.medium, fontSize: 11, color: '#3B3660' }}>Chưa chi</Text>
-        </View>
-      </View>
+      ) : (
+        <>
+          {rhythm}
+          {chart}
+        </>
+      )}
     </Animated.View>
+  );
+}
+
+function Tile({
+  icon,
+  bg,
+  fg,
+  dot,
+  label,
+  value,
+  sub,
+  onPress,
+}: {
+  icon: IconName;
+  bg: string;
+  fg: string;
+  dot: string;
+  label: string;
+  value: string;
+  sub: string;
+  onPress?: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole={onPress ? 'button' : undefined}
+      disabled={!onPress}
+      onPress={onPress}
+      style={({ pressed }) => [styles.tile, { backgroundColor: bg }, pressed && { transform: [{ scale: 0.97 }] }]}>
+      <View style={[styles.tileIcon, { backgroundColor: dot }]}>
+        <Icon name={icon} size={15} color="#fff" strokeWidth={2.4} />
+      </View>
+      <Text style={[styles.tileLabel, { color: fg }]} numberOfLines={1}>
+        {label}
+      </Text>
+      <Text style={styles.tileValue} numberOfLines={1}>
+        {value}
+      </Text>
+      <Text style={[styles.tileSub, { color: fg }]} numberOfLines={1}>
+        {sub}
+      </Text>
+    </Pressable>
+  );
+}
+
+function Legend({ swatch, label, dashed }: { swatch: string; label: string; dashed?: boolean }) {
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+      <View
+        style={[
+          { width: 10, height: 10, borderRadius: 3, backgroundColor: swatch },
+          dashed && { borderWidth: 1.5, borderStyle: 'dashed', borderColor: colors.muted },
+        ]}
+      />
+      <Text style={styles.legendText}>{label}</Text>
+    </View>
+  );
+}
+
+function PagerBtn({
+  icon,
+  label,
+  disabled,
+  onPress,
+}: {
+  icon: IconName;
+  label: string;
+  disabled?: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      disabled={disabled}
+      onPress={onPress}
+      hitSlop={6}
+      style={[styles.pagerBtn, disabled && { opacity: 0.35 }]}>
+      <Icon name={icon} size={18} color={colors.accent} strokeWidth={2.6} />
+    </Pressable>
   );
 }
 
 /* ------------------------------------------------------------------ month */
 
-function MonthView({ selected, open }: { selected: string; open: (d: string) => void }) {
+function MonthView({ selected, open, wide }: { selected: string; open: (d: string) => void; wide: boolean }) {
   const t = useTrip();
-  const stats = useDayStats();
+  const info = useDayInfo();
   const today = todayISO();
   const first = parseISODate(t.days[0]);
   const last = parseISODate(t.days[t.days.length - 1]);
@@ -569,9 +1144,7 @@ function MonthView({ selected, open }: { selected: string; open: (d: string) => 
     setYm({ y: d.getFullYear(), m: d.getMonth() });
   };
 
-  const maxEst = Math.max(1, ...t.days.map((d) => stats(d).est));
-  const firstOfMonth = new Date(ym.y, ym.m, 1);
-  const lead = (firstOfMonth.getDay() + 6) % 7; // Monday first
+  const lead = (new Date(ym.y, ym.m, 1).getDay() + 6) % 7; // Monday first
   const daysInMonth = new Date(ym.y, ym.m + 1, 0).getDate();
   const cells: (string | null)[] = [
     ...Array.from({ length: lead }, () => null),
@@ -579,265 +1152,544 @@ function MonthView({ selected, open }: { selected: string; open: (d: string) => 
   ];
   while (cells.length % 7) cells.push(null);
   const inTrip = new Set(t.days);
+  const startDay = t.days[0];
+  const endDay = t.days[t.days.length - 1];
   const rows = t.days.filter((d) => {
     const x = parseISODate(d);
     return x.getFullYear() === ym.y && x.getMonth() === ym.m;
   });
 
-  const heat = (est: number) => {
-    const r = est / maxEst;
-    if (r > 0.66) return { bg: colors.blue, fg: '#fff' };
-    if (r > 0.33) return { bg: '#B9ACFF', fg: colors.ink };
-    return { bg: '#E4DEFF', fg: colors.ink };
-  };
-
-  return (
-    <Animated.View entering={FadeIn.duration(250)} style={{ gap: 12 }}>
-      <View style={styles.monthCard}>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            {canPrev ? (
-              <Pressable accessibilityLabel="Tháng trước" onPress={() => shift(-1)} hitSlop={8}>
-                <Icon name="arrowLeft" size={18} />
-              </Pressable>
-            ) : null}
-            <Text style={{ fontFamily: font.extrabold, fontSize: 15, color: colors.ink }}>
-              {monthLabel(ym.y, ym.m)}
-            </Text>
-            {canNext ? (
-              <Pressable accessibilityLabel="Tháng sau" onPress={() => shift(1)} hitSlop={8}>
-                <Icon name="arrowRight" size={18} />
-              </Pressable>
-            ) : null}
-          </View>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-            <Text style={styles.legendText}>Ước tính ít</Text>
-            {['#E4DEFF', '#B9ACFF', colors.blue].map((c) => (
-              <View key={c} style={{ width: 10, height: 10, borderRadius: 3, backgroundColor: c }} />
-            ))}
-            <Text style={styles.legendText}>nhiều</Text>
-          </View>
-        </View>
-        <View style={styles.grid7}>
-          {['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'].map((d) => (
-            <Text key={d} style={styles.gridHead}>
-              {d}
-            </Text>
-          ))}
-        </View>
-        <View style={styles.grid7}>
-          {cells.map((d, i) => {
-            if (!d) return <View key={`x${i}`} style={styles.cell} />;
-            const on = inTrip.has(d);
-            const est = on ? stats(d).est : 0;
-            const h = on ? heat(est) : { bg: 'transparent', fg: '#9C99B5' };
-            return (
-              <Pressable
-                key={d}
-                disabled={!on}
-                accessibilityLabel={dayLabel(d)}
-                onPress={() => open(d)}
+  const calendar = (
+    <View style={styles.card}>
+      <View style={styles.monthHead}>
+        <PagerBtn icon="chevronLeft" label="Tháng trước" disabled={!canPrev} onPress={() => shift(-1)} />
+        <Text style={styles.monthTitle}>{monthLabel(ym.y, ym.m)}</Text>
+        <PagerBtn icon="chevronRight" label="Tháng sau" disabled={!canNext} onPress={() => shift(1)} />
+      </View>
+      <View style={styles.grid7}>
+        {['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'].map((d) => (
+          <Text key={d} style={[styles.gridHead, d === 'CN' && { color: palette.coralDark }]}>
+            {d}
+          </Text>
+        ))}
+      </View>
+      <View style={styles.grid7}>
+        {cells.map((d, i) => {
+          if (!d) return <View key={`x${i}`} style={styles.cell} />;
+          const on = inTrip.has(d);
+          const col = i % 7;
+          const isStart = d === startDay;
+          const isEnd = d === endDay;
+          const isToday = d === today;
+          const x = on ? info(d) : null;
+          return (
+            <Pressable
+              key={d}
+              disabled={!on}
+              accessibilityLabel={dayLabel(d)}
+              onPress={() => open(d)}
+              style={({ pressed }) => [styles.cell, pressed && { opacity: 0.7 }]}>
+              {on ? (
+                <View
+                  style={[
+                    styles.band,
+                    (isStart || col === 0) && styles.bandStart,
+                    (isEnd || col === 6) && styles.bandEnd,
+                  ]}
+                />
+              ) : null}
+              <View
                 style={[
-                  styles.cell,
-                  { backgroundColor: h.bg },
-                  d === today && { borderWidth: 2, borderColor: colors.accent },
+                  styles.cellNum,
+                  on && (isStart || isEnd) && { backgroundColor: palette.purple },
+                  isToday && { backgroundColor: palette.coral, ...shadow.coral },
                 ]}>
-                <Text style={{ fontFamily: font.bold, fontSize: 13, color: h.fg }}>{parseISODate(d).getDate()}</Text>
-                {on ? (
-                  <Text style={{ fontFamily: font.bold, fontSize: 9, color: h.fg }} numberOfLines={1}>
-                    {formatMoneyShort(est)}
+                <Text
+                  style={[
+                    styles.cellNumText,
+                    !on && { color: '#B5B2CC', fontFamily: font.semibold },
+                    on && (isStart || isEnd || isToday) && { color: '#fff' },
+                  ]}>
+                  {parseISODate(d).getDate()}
+                </Text>
+              </View>
+              {x ? (
+                <View style={styles.cellDots}>
+                  {x.acts.slice(0, 4).map((a) => (
+                    <View key={a.id} style={[styles.cellDot, { backgroundColor: vivid(a.category) }]} />
+                  ))}
+                </View>
+              ) : null}
+              {x ? (
+                <Text style={styles.cellMoney} numberOfLines={1}>
+                  {isStart ? 'Đi' : isEnd ? 'Về' : formatMoneyShort(x.est)}
+                </Text>
+              ) : null}
+            </Pressable>
+          );
+        })}
+      </View>
+      <View style={styles.legendRow}>
+        <Legend swatch={palette.purpleLight} label="Ngày của chuyến" />
+        <Legend swatch={palette.purple} label="Đi / về" />
+        <Legend swatch={palette.coral} label="Hôm nay" />
+      </View>
+    </View>
+  );
+
+  const list = (
+    <View style={{ gap: 10 }}>
+      {rows.map((d, i) => {
+        const x = info(d);
+        const isToday = d === today;
+        const idx = t.days.indexOf(d);
+        const tone = moneyTone(x.spent, x.est);
+        return (
+          <Animated.View key={d} entering={FadeInDown.delay(i * 45).duration(360)}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={dayLabel(d)}
+              onPress={() => open(d)}
+              style={({ pressed }) => [styles.monthRow, isToday && styles.monthRowToday, pressed && { opacity: 0.85 }]}>
+              <View
+                style={[
+                  styles.monthBadge,
+                  d < today && { backgroundColor: palette.purpleLight },
+                  isToday && { backgroundColor: palette.coral },
+                ]}>
+                <Text style={[styles.monthBadgeSmall, isToday && { color: '#FFE8E1' }]}>Ngày {idx + 1}</Text>
+                <Text style={[styles.monthBadgeNum, isToday && { color: '#fff' }]}>{parseISODate(d).getDate()}</Text>
+                <Text style={[styles.monthBadgeSmall, isToday && { color: '#FFE8E1' }]}>{dow(d)}</Text>
+              </View>
+              <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
+                <Text style={styles.monthRowTitle} numberOfLines={1}>
+                  {x.acts.length ? `${x.acts.length} hoạt động` : 'Ngày tự do'}
+                  {x.span ? <Text style={styles.monthRowSpan}>{`  ${x.span}`}</Text> : null}
+                </Text>
+                {x.places.length ? (
+                  <Text style={styles.monthRowPlaces} numberOfLines={1}>
+                    {x.places.slice(0, 3).join(' › ')}
                   </Text>
                 ) : null}
-              </Pressable>
-            );
-          })}
-        </View>
-      </View>
-      {rows.map((d, i) => {
-        const s = stats(d);
-        return (
-          <Animated.View key={d} entering={FadeInDown.delay(i * 40)}>
-            <Pressable accessibilityRole="button" onPress={() => open(d)} style={styles.monthRow}>
-              <View style={[styles.monthDate, d === today && { backgroundColor: '#FFE8E1' }]}>
-                <Text style={styles.pillDow}>{dow(d)}</Text>
-                <Text style={styles.pillNum}>{parseISODate(d).getDate()}</Text>
+                <CategoryMix by={x.estBy} height={6} />
+                <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                  <Text style={styles.monthRowMoney}>
+                    {x.spent ? formatMoneyShort(x.spent) : 'Chưa chi'} / {formatMoneyShort(x.est)}
+                  </Text>
+                  <View style={[styles.chip, { backgroundColor: tone.bg }]}>
+                    <Text style={[styles.chipText, { color: tone.fg }]}>{tone.text}</Text>
+                  </View>
+                </View>
               </View>
-              <View style={{ flex: 1, minWidth: 0 }}>
-                <Text style={{ fontFamily: font.bold, fontSize: 14, color: colors.ink }}>
-                  {s.n} hoạt động · {s.span}
-                </Text>
-                <Text style={{ fontFamily: font.medium, fontSize: 12, color: colors.muted }}>
-                  Ước tính {formatMoneyShort(s.est)} · đã chi {formatMoneyShort(s.act)}
-                </Text>
-              </View>
-              <Icon name="chevronRight" size={18} color={colors.muted} />
             </Pressable>
           </Animated.View>
         );
       })}
       {rows.length === 0 ? (
-        <Text style={[styles.emptyText, { textAlign: 'center' }]}>
+        <Text style={[styles.emptyText, { textAlign: 'center', paddingVertical: 12 }]}>
           Tháng này không có ngày nào của chuyến đi ({dayShort(t.days[0])} –{' '}
           {dayShort(addDays(t.days[0], t.days.length - 1))}).
         </Text>
       ) : null}
+    </View>
+  );
+
+  return (
+    <Animated.View entering={FadeIn.duration(250)} style={{ gap: 14 }}>
+      {wide ? (
+        <View style={{ flexDirection: 'row', gap: 14, alignItems: 'flex-start' }}>
+          <View style={{ flex: 1.15, minWidth: 0 }}>{calendar}</View>
+          <View style={{ flex: 1, minWidth: 0 }}>{list}</View>
+        </View>
+      ) : (
+        <>
+          {calendar}
+          {list}
+        </>
+      )}
+      <Text style={styles.footNote}>
+        Cả chuyến dự kiến{' '}
+        <Text style={styles.b}>{formatMoney(t.activities.reduce((s, a) => s + a.est_cost, 0))}</Text> · đã chi{' '}
+        <Text style={styles.b}>{formatMoney(t.spentTotal)}</Text>
+      </Text>
     </Animated.View>
   );
 }
 
+/* ------------------------------------------------------------------ styles */
+
 const styles = StyleSheet.create({
-  dayPill: {
-    minWidth: 72,
-    borderRadius: radius.md,
-    paddingVertical: 9,
-    paddingHorizontal: 8,
+  header: { gap: 12, justifyContent: 'space-between' },
+  h1: { fontFamily: font.extrabold, fontSize: 28, letterSpacing: -0.6, color: colors.ink },
+  h1Sub: { fontFamily: font.medium, fontSize: 13, color: colors.muted },
+  switch: { flexDirection: 'row', backgroundColor: '#fff', borderRadius: 16, padding: 4, gap: 4, ...shadow.card },
+  switchItem: {
+    flexGrow: 1,
+    flexBasis: 'auto',
+    flexDirection: 'row',
     alignItems: 'center',
-    gap: 1,
-    backgroundColor: '#fff',
+    justifyContent: 'center',
+    gap: 6,
+    minHeight: 40,
+    borderRadius: 12,
+    paddingHorizontal: 6,
   },
-  pillDow: { fontFamily: font.semibold, fontSize: 11, color: colors.muted },
-  pillNum: { fontFamily: font.extrabold, fontSize: 18, color: colors.ink },
-  pillEst: { fontFamily: font.bold, fontSize: 10, color: colors.inkSoft },
-  summary: { backgroundColor: '#fff', borderRadius: radius.lg, padding: 16, gap: 10 },
-  caps: { fontFamily: font.bold, fontSize: 11, letterSpacing: 0.8, color: colors.muted, textTransform: 'uppercase' },
+  switchOn: { backgroundColor: palette.purple, boxShadow: '0 6px 14px rgba(91,61,245,0.35)' },
+  switchText: { fontFamily: font.bold, fontSize: 13, color: colors.muted },
+
+  card: { backgroundColor: '#fff', borderRadius: 22, padding: 14, gap: 10, ...shadow.card },
+  cardHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  cardTitle: { fontFamily: font.extrabold, fontSize: 16, color: colors.ink },
+  cardHint: { fontFamily: font.medium, fontSize: 12, color: colors.muted },
+  cardCount: {
+    fontFamily: font.extrabold,
+    fontSize: 12,
+    color: palette.purpleDark,
+    backgroundColor: palette.purpleLight,
+    borderRadius: 99,
+    paddingHorizontal: 8,
+    lineHeight: 20,
+    overflow: 'hidden',
+  },
+  catChip: { width: 22, height: 22, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
+  chip: { borderRadius: 99, paddingHorizontal: 9 },
+  chipText: { fontFamily: font.extrabold, fontSize: 11, lineHeight: 20 },
+
+  // day strip
+  ticket: {
+    flexGrow: 1,
+    minWidth: 70,
+    maxWidth: 120,
+    borderRadius: 18,
+    paddingVertical: 10,
+    alignItems: 'center',
+    backgroundColor: '#fff',
+    ...shadow.card,
+  },
+  ticketOn: {
+    backgroundColor: palette.purple,
+    boxShadow: '0 10px 20px rgba(91,61,245,0.35)',
+    transform: [{ translateY: -2 }],
+  },
+  ticketDay: { fontFamily: font.bold, fontSize: 10, color: colors.muted },
+  ticketNum: { fontFamily: font.extrabold, fontSize: 24, lineHeight: 30, color: colors.ink },
+  ticketDow: { fontFamily: font.bold, fontSize: 12, color: colors.inkSoft },
+  ticketDots: { flexDirection: 'row', gap: 3, marginTop: 6, height: 5 },
+  ticketDot: { width: 5, height: 5, borderRadius: 3 },
+  todayFlag: {
+    position: 'absolute',
+    top: -8,
+    alignSelf: 'center',
+    backgroundColor: palette.coral,
+    borderRadius: 99,
+    paddingHorizontal: 6,
+    zIndex: 2,
+  },
+  todayFlagText: { fontFamily: font.extrabold, fontSize: 9, lineHeight: 15, color: '#fff' },
+
+  // hero
+  hero: {
+    backgroundColor: palette.purple,
+    borderRadius: 26,
+    padding: 18,
+    gap: 16,
+    overflow: 'hidden',
+    boxShadow: '0 14px 30px rgba(91,61,245,0.3)',
+  },
+  heroSun: {
+    position: 'absolute',
+    right: -40,
+    top: -50,
+    width: 150,
+    height: 150,
+    borderRadius: 75,
+    backgroundColor: palette.sun,
+    opacity: 0.3,
+  },
+  heroDot: {
+    position: 'absolute',
+    right: 120,
+    top: -26,
+    width: 54,
+    height: 54,
+    borderRadius: 27,
+    backgroundColor: palette.coral,
+    opacity: 0.55,
+  },
+  heroEyebrow: {
+    fontFamily: font.extrabold,
+    fontSize: 12,
+    letterSpacing: 0.8,
+    textTransform: 'uppercase',
+    color: '#E4DEFF',
+  },
+  heroWhen: { backgroundColor: 'rgba(255,255,255,0.18)', borderRadius: 99, paddingHorizontal: 8 },
+  heroWhenText: { fontFamily: font.extrabold, fontSize: 10, lineHeight: 18, color: '#fff' },
+  heroTitle: { fontFamily: font.extrabold, fontSize: 24, letterSpacing: -0.4, color: '#fff' },
+  heroRoute: { fontFamily: font.semibold, fontSize: 13, color: '#E4DEFF', lineHeight: 19 },
+  heroArrow: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    backgroundColor: 'rgba(255,255,255,0.18)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  heroStat: { flex: 1, minWidth: 0, backgroundColor: 'rgba(255,255,255,0.14)', borderRadius: 14, padding: 10, gap: 3 },
+  heroStatLabel: { fontFamily: font.semibold, fontSize: 11, color: '#E4DEFF', flexShrink: 1 },
+  heroStatValue: { fontFamily: font.extrabold, fontSize: 16, letterSpacing: -0.2, color: '#fff' },
+  heroTrack: { height: 10, borderRadius: 5, backgroundColor: 'rgba(255,255,255,0.2)', overflow: 'hidden' },
+  heroFill: { height: 10, borderRadius: 5 },
+  heroSmall: { fontFamily: font.semibold, fontSize: 12, color: '#E4DEFF', flexShrink: 1 },
+
+  // next up
+  nextCard: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 20, padding: 12 },
+  nextIcon: { width: 42, height: 42, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  nextEyebrow: {
+    fontFamily: font.extrabold,
+    fontSize: 11,
+    letterSpacing: 0.4,
+    color: palette.coralDark,
+    textTransform: 'uppercase',
+  },
+  nextTitle: { fontFamily: font.extrabold, fontSize: 15, color: colors.ink },
+  nextSub: { fontFamily: font.medium, fontSize: 12, color: colors.inkSoft },
+  nextMap: {
+    width: 36,
+    height: 36,
+    borderRadius: 12,
+    backgroundColor: '#fff',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+
+  // mix
+  mixName: { flex: 1, fontFamily: font.bold, fontSize: 13, color: colors.ink },
+  mixMoney: { fontFamily: font.bold, fontSize: 12, color: colors.inkSoft },
+  mixTrack: { height: 6, borderRadius: 3, backgroundColor: '#F1F0F8', overflow: 'hidden' },
+  mixBar: { position: 'absolute', left: 0, top: 0, bottom: 0, borderRadius: 3 },
+
+  // untimed
   untimed: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    borderWidth: 2,
-    borderRadius: 12,
+    gap: 10,
+    borderRadius: 14,
     paddingHorizontal: 10,
     minHeight: 44,
   },
-  emptyDay: { alignItems: 'center', gap: 8, paddingVertical: 24 },
-  emptyText: { fontFamily: font.medium, fontSize: 13, color: colors.muted },
-  hourRow: { position: 'absolute', left: 0, right: 0, flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
-  hourLabel: {
-    width: 42,
-    textAlign: 'right',
-    fontFamily: font.semibold,
-    fontSize: 11,
-    color: colors.muted,
-    marginTop: -8,
+  untimedTitle: { flex: 1, fontFamily: font.bold, fontSize: 13, color: colors.ink },
+  untimedMoney: { fontFamily: font.extrabold, fontSize: 12 },
+
+  // hour grid
+  addBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: palette.coral,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    height: 34,
+    boxShadow: '0 6px 14px rgba(255,107,74,0.35)',
   },
-  hourLine: { flex: 1, height: 1, backgroundColor: '#E8E6F2' },
-  nowLine: { position: 'absolute', left: GUTTER - 6, right: 0, height: 2, backgroundColor: '#FF6B4A', zIndex: 5 },
+  addBtnText: { fontFamily: font.extrabold, fontSize: 13, color: '#fff' },
+  emptyDay: { alignItems: 'center', gap: 6, paddingVertical: 26 },
+  emptyIcon: {
+    width: 56,
+    height: 56,
+    borderRadius: 20,
+    backgroundColor: palette.sunLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 4,
+  },
+  emptyTitle: { fontFamily: font.extrabold, fontSize: 15, color: colors.ink },
+  emptyText: { fontFamily: font.medium, fontSize: 13, color: colors.muted },
+  hourRow: { position: 'absolute', left: 0, right: 0, flexDirection: 'row', alignItems: 'flex-start', borderRadius: 8 },
+  hourLabelBox: { width: GUTTER - 6, alignItems: 'flex-end', paddingRight: 8, marginTop: -8, gap: 2 },
+  hourLabel: { fontFamily: font.bold, fontSize: 11, color: colors.muted },
+  hourLine: { flex: 1, height: 1, backgroundColor: '#ECEAF5' },
+  hourNight: { height: PX, backgroundColor: '#F8F7FF', borderTopWidth: 1, borderTopColor: '#ECEAF5' },
+  nowLine: { position: 'absolute', left: GUTTER - 8, right: 0, height: 2, backgroundColor: palette.coral, zIndex: 5 },
   nowDot: {
     position: 'absolute',
-    left: -5,
-    top: -4,
-    width: 10,
-    height: 10,
-    borderRadius: 5,
-    backgroundColor: '#FF6B4A',
+    left: -6,
+    top: -5,
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    backgroundColor: palette.coral,
+    borderWidth: 2,
+    borderColor: '#fff',
   },
   nowText: {
     position: 'absolute',
     right: 0,
-    top: -9,
+    top: -10,
     fontFamily: font.extrabold,
-    fontSize: 10,
-    lineHeight: 18,
+    fontSize: 11,
+    lineHeight: 20,
     color: '#fff',
-    backgroundColor: '#FF6B4A',
+    backgroundColor: palette.coral,
     borderRadius: 99,
     paddingHorizontal: 8,
     overflow: 'hidden',
   },
-  pillDots: { flexDirection: 'row', gap: 3, marginTop: 4, minHeight: 5 },
-  pillDot: { width: 5, height: 5, borderRadius: 3 },
-  stripe: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 4 },
-  blockLive: { borderColor: '#FF6B4A', borderWidth: 2, borderStyle: 'solid' },
+  block: {
+    flex: 1,
+    borderWidth: 1.5,
+    borderRadius: 14,
+    paddingLeft: 12,
+    paddingRight: 8,
+    paddingVertical: 6,
+    overflow: 'hidden',
+    gap: 2,
+  },
+  blockLive: {
+    borderColor: palette.coral,
+    borderWidth: 2,
+    borderStyle: 'solid',
+    boxShadow: '0 6px 16px rgba(255,107,74,0.3)',
+  },
+  stripe: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 5 },
+  blockChip: { width: 18, height: 18, borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
+  blockRange: { fontFamily: font.extrabold, fontSize: 12, flexShrink: 1 },
+  blockMoney: {
+    fontFamily: font.extrabold,
+    fontSize: 11,
+    lineHeight: 18,
+    borderRadius: 99,
+    paddingHorizontal: 7,
+    overflow: 'hidden',
+    backgroundColor: 'rgba(255,255,255,0.8)',
+  },
+  blockTitle: { fontFamily: font.extrabold, fontSize: 14, color: colors.ink, lineHeight: 19 },
+  blockNote: { fontFamily: font.medium, fontSize: 11, color: colors.muted, lineHeight: 15 },
+  liveTag: { backgroundColor: palette.coral, borderRadius: 99, paddingHorizontal: 6 },
+  liveTagText: { fontFamily: font.extrabold, fontSize: 9, lineHeight: 16, color: '#fff' },
   gapLeg: {
     position: 'absolute',
     left: GUTTER + 10,
     flexDirection: 'row',
     alignItems: 'center',
     gap: 5,
-    backgroundColor: '#fff',
+    backgroundColor: palette.skyLight,
     borderRadius: 99,
-    paddingHorizontal: 9,
-    height: 22,
-    borderWidth: 1,
-    borderColor: colors.line,
+    paddingHorizontal: 10,
+    height: 24,
   },
-  gapLegText: { fontFamily: font.semibold, fontSize: 11, color: colors.muted },
-  block: {
-    flex: 1,
-    borderWidth: 1.5,
+  gapLegText: { fontFamily: font.bold, fontSize: 11, color: palette.skyDark },
+
+  // week
+  pager: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#fff',
+    borderRadius: 16,
+    padding: 6,
+    ...shadow.card,
+  },
+  pagerText: { fontFamily: font.extrabold, fontSize: 14, color: colors.ink },
+  pagerBtn: {
+    width: 36,
+    height: 36,
     borderRadius: 12,
-    paddingLeft: 12,
-    paddingRight: 9,
-    paddingVertical: 4,
-    overflow: 'hidden',
-    gap: 1,
-  },
-  blockRange: { fontFamily: font.extrabold, fontSize: 12, flexShrink: 1 },
-  blockTitle: { flex: 1, fontFamily: font.bold, fontSize: 13, color: colors.ink },
-  blockTitleCol: { fontFamily: font.bold, fontSize: 13, color: colors.ink },
-  blockNote: { fontFamily: font.regular, fontSize: 11, color: colors.muted, lineHeight: 15 },
-  pill: { borderRadius: 99, borderWidth: 1, paddingHorizontal: 7, flexShrink: 0 },
-  pillText: { fontFamily: font.bold, fontSize: 10, lineHeight: 16 },
-  weekIntro: { fontFamily: font.medium, fontSize: 13, color: colors.muted, lineHeight: 19 },
-  b: { fontFamily: font.bold, color: colors.ink },
-  weekCard: { backgroundColor: '#fff', borderRadius: radius.lg, paddingVertical: 12, paddingRight: 10, paddingLeft: 4 },
-  weekHead: { flex: 1, borderRadius: 12, paddingVertical: 6, alignItems: 'center', backgroundColor: colors.bg },
-  weekDow: { fontFamily: font.semibold, fontSize: 10, color: colors.muted },
-  weekNum: { fontFamily: font.extrabold, fontSize: 16, color: colors.ink },
-  weekEst: { fontFamily: font.bold, fontSize: 10, color: colors.inkSoft },
-  weekHour: {
-    position: 'absolute',
-    right: 4,
-    fontFamily: font.semibold,
-    fontSize: 10,
-    color: colors.muted,
-  },
-  weekCol: { flex: 1, borderRadius: 8, backgroundColor: '#FBFAFE', position: 'relative', overflow: 'hidden' },
-  weekGrid: { position: 'absolute', left: 0, right: 0, height: 1, backgroundColor: '#F1F0F8' },
-  weekBlock: {
-    position: 'absolute',
-    left: 2,
-    right: 2,
-    borderRadius: 6,
-    borderWidth: 1.5,
-    paddingHorizontal: 3,
-    paddingVertical: 1,
-    overflow: 'hidden',
-  },
-  weekBlockText: { fontFamily: font.bold, fontSize: 9, lineHeight: 11 },
-  monthCard: { backgroundColor: '#fff', borderRadius: radius.lg, padding: 14 },
-  legendText: { fontFamily: font.medium, fontSize: 11, color: colors.muted },
-  grid7: { flexDirection: 'row', flexWrap: 'wrap' },
-  gridHead: {
-    width: `${100 / 7}%`,
-    textAlign: 'center',
-    fontFamily: font.semibold,
-    fontSize: 11,
-    color: colors.muted,
-    marginBottom: 4,
-  },
-  cell: {
-    width: `${100 / 7 - 1.2}%`,
-    margin: '0.6%',
-    height: 46,
-    borderRadius: 10,
+    backgroundColor: palette.purpleLight,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  monthRow: {
-    backgroundColor: '#fff',
-    borderRadius: radius.md,
-    padding: 12,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
+  chart: { flexDirection: 'row', gap: 6, height: 190, alignItems: 'flex-end', marginTop: 4 },
+  chartCol: { flex: 1, alignItems: 'center', gap: 6, height: '100%' },
+  chartVal: { fontFamily: font.extrabold, fontSize: 11, color: colors.inkSoft },
+  chartBars: { flex: 1, width: '100%', flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'center', gap: 3 },
+  chartBar: { width: '34%', maxWidth: 18, borderRadius: 6 },
+  chartDay: { alignItems: 'center', borderRadius: 10, paddingVertical: 3, paddingHorizontal: 4, minWidth: 34 },
+  chartDow: { fontFamily: font.bold, fontSize: 10, color: colors.muted },
+  chartNum: { fontFamily: font.extrabold, fontSize: 14, color: colors.ink },
+  tick: {
+    position: 'absolute',
+    top: 0,
+    marginLeft: -8,
+    width: 16,
+    textAlign: 'center',
+    fontFamily: font.bold,
+    fontSize: 10,
+    color: colors.muted,
   },
-  monthDate: {
+  weekRow: { flexDirection: 'row', alignItems: 'center', gap: 10, borderRadius: 14, paddingVertical: 4 },
+  weekBadge: {
     width: 44,
-    height: 44,
-    borderRadius: 12,
+    height: 50,
+    borderRadius: 14,
     backgroundColor: colors.bg,
     alignItems: 'center',
     justifyContent: 'center',
   },
+  weekBadgeDow: { fontFamily: font.bold, fontSize: 10, color: colors.muted },
+  weekBadgeNum: { fontFamily: font.extrabold, fontSize: 17, color: colors.ink, lineHeight: 21 },
+  track: { height: 30, borderRadius: 10, backgroundColor: '#F4F2FF', position: 'relative', overflow: 'hidden' },
+  trackTick: { position: 'absolute', top: 0, bottom: 0, width: 1, backgroundColor: '#E6E2FA' },
+  trackNow: { position: 'absolute', top: 0, bottom: 0, width: 2, marginLeft: -1, backgroundColor: palette.coral },
+  seg: {
+    position: 'absolute',
+    top: 4,
+    bottom: 4,
+    borderRadius: 7,
+    minWidth: 14,
+    alignItems: 'center',
+    justifyContent: 'center',
+    overflow: 'hidden',
+  },
+  weekLine: { fontFamily: font.medium, fontSize: 12, color: colors.muted },
+  legendRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: 4 },
+  legendText: { fontFamily: font.semibold, fontSize: 11, color: colors.inkSoft },
+
+  tiles: { flexDirection: 'row', gap: 10 },
+  tile: { flex: 1, minWidth: 0, borderRadius: 20, padding: 12, gap: 2 },
+  tileIcon: { width: 30, height: 30, borderRadius: 10, alignItems: 'center', justifyContent: 'center', marginBottom: 6 },
+  tileLabel: { fontFamily: font.bold, fontSize: 11 },
+  tileValue: { fontFamily: font.extrabold, fontSize: 17, color: colors.ink },
+  tileSub: { fontFamily: font.semibold, fontSize: 11 },
+
+  // month
+  monthHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  monthTitle: { fontFamily: font.extrabold, fontSize: 17, color: colors.ink },
+  grid7: { flexDirection: 'row', flexWrap: 'wrap' },
+  gridHead: {
+    width: `${100 / 7}%`,
+    textAlign: 'center',
+    fontFamily: font.bold,
+    fontSize: 11,
+    color: colors.muted,
+    marginBottom: 2,
+  },
+  cell: { width: `${100 / 7}%`, height: 66, alignItems: 'center', paddingTop: 8, gap: 3 },
+  band: { position: 'absolute', left: 0, right: 0, top: 4, bottom: 4, backgroundColor: palette.purpleLight },
+  bandStart: { left: 3, borderTopLeftRadius: 16, borderBottomLeftRadius: 16 },
+  bandEnd: { right: 3, borderTopRightRadius: 16, borderBottomRightRadius: 16 },
+  cellNum: { width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
+  cellNumText: { fontFamily: font.extrabold, fontSize: 14, color: colors.ink },
+  cellDots: { flexDirection: 'row', gap: 2, height: 4 },
+  cellDot: { width: 4, height: 4, borderRadius: 2 },
+  cellMoney: { fontFamily: font.bold, fontSize: 9, color: palette.purpleDark },
+  monthRow: {
+    backgroundColor: '#fff',
+    borderRadius: 20,
+    padding: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    ...shadow.card,
+  },
+  monthRowToday: { borderWidth: 2, borderColor: palette.coralLight },
+  monthBadge: { width: 56, paddingVertical: 8, borderRadius: 16, backgroundColor: colors.bg, alignItems: 'center' },
+  monthBadgeSmall: { fontFamily: font.bold, fontSize: 10, color: palette.purpleDark },
+  monthBadgeNum: { fontFamily: font.extrabold, fontSize: 22, lineHeight: 26, color: palette.purpleDark },
+  monthRowTitle: { fontFamily: font.extrabold, fontSize: 15, color: colors.ink },
+  monthRowSpan: { fontFamily: font.semibold, fontSize: 12, color: colors.muted },
+  monthRowPlaces: { fontFamily: font.semibold, fontSize: 12, color: colors.accent },
+  monthRowMoney: { fontFamily: font.bold, fontSize: 12, color: colors.inkSoft },
+  footNote: { fontFamily: font.medium, fontSize: 12, color: colors.muted, textAlign: 'center' },
+  b: { fontFamily: font.bold, color: colors.ink },
 });

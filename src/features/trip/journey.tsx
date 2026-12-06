@@ -498,17 +498,18 @@ function Stop({
             {a.title}
           </Text>
           {place ? (
-            <Pressable
-              accessibilityRole="link"
-              accessibilityLabel={`Xem ${place.name} trên bản đồ`}
-              onPress={() => t.showPlace(place.id)}
-              hitSlop={4}
-              style={{ flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', maxWidth: '100%' }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', maxWidth: '100%' }}>
               <Icon name="mapPin" size={12} color={colors.accent} />
-              <Text style={styles.cardPlace} numberOfLines={1}>
+              {/* A Text link, not a nested button: the card itself is already pressable. */}
+              <Text
+                accessibilityRole="link"
+                accessibilityLabel={`Xem ${place.name} trên bản đồ`}
+                onPress={() => t.showPlace(place.id)}
+                style={styles.cardPlace}
+                numberOfLines={1}>
                 {place.name}
               </Text>
-            </Pressable>
+            </View>
           ) : null}
           {a.note ? (
             <Text style={styles.cardNote} numberOfLines={2}>
