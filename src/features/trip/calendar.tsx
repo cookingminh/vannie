@@ -44,6 +44,11 @@ export function CalendarTab() {
   const [day, setDay] = useState<string | null>(t.calendarDay);
   const [width, setWidth] = useState(0);
   const wide = width >= 700;
+  // Sent here for one day (from the overview): open it in Day view.
+  useEffect(() => {
+    if (t.takeDayRequest()) setMode('day');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   // Coming back to the remembered Day view: the map follows that day again.
   const inDay = mode === 'day';
   useEffect(() => {

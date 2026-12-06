@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 const PREFIX = 'vannie.pref.';
 
@@ -9,11 +9,13 @@ const PREFIX = 'vannie.pref.';
  */
 export function usePref<T extends string | boolean>(key: string, fallback: T): [T, (v: T) => void] {
   const [value, setValue] = useState<T>(fallback);
+  // A choice made before the stored value arrives wins over it.
+  const touched = useRef(false);
   useEffect(() => {
     let live = true;
     AsyncStorage.getItem(PREFIX + key)
       .then((raw) => {
-        if (!live || raw == null) return;
+        if (!live || raw == null || touched.current) return;
         const parsed = JSON.parse(raw) as T;
         if (typeof parsed === typeof fallback) setValue(parsed);
       })
@@ -24,6 +26,7 @@ export function usePref<T extends string | boolean>(key: string, fallback: T): [
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);
   const set = (v: T) => {
+    touched.current = true;
     setValue(v);
     AsyncStorage.setItem(PREFIX + key, JSON.stringify(v)).catch(() => {});
   };

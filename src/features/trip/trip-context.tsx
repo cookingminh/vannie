@@ -76,6 +76,8 @@ type TripData = TripContents & {
   clearFocus: () => void;
   calendarDay: string | null;
   showDay: (day: string) => void;
+  /** True once after showDay: the calendar opens that day in Day view, whatever view was last used. */
+  takeDayRequest: () => boolean;
   /** The day picked in the calendar; the map highlights that day's places. Null = whole trip. */
   focusDay: string | null;
   setFocusDay: (day: string | null) => void;
@@ -117,6 +119,7 @@ export function TripProvider({
   const [tab, setTabState] = useState<TripTab>(initialTab);
   const [focusPlaceId, setFocusPlaceId] = useState<string | null>(null);
   const [calendarDay, setCalendarDay] = useState<string | null>(null);
+  const dayRequest = useRef(false);
   const [focusDay, setFocusDay] = useState<string | null>(null);
   const urlCache = useRef<Record<string, string>>({});
 
@@ -242,8 +245,14 @@ export function TripProvider({
       clearFocus: () => setFocusPlaceId(null),
       calendarDay: calendarDay ?? (days.includes(todayISO()) ? todayISO() : (days[0] ?? null)),
       showDay: (day) => {
+        dayRequest.current = true;
         setCalendarDay(day);
         setTab('calendar');
+      },
+      takeDayRequest: () => {
+        const asked = dayRequest.current;
+        dayRequest.current = false;
+        return asked;
       },
       focusDay,
       setFocusDay,
