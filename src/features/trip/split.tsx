@@ -82,6 +82,8 @@ export function SplitTab() {
   const byDay = new Map<string, typeof list>();
   for (const e of list) byDay.set(e.spent_on, [...(byDay.get(e.spent_on) ?? []), e]);
   const estOf = (id: string | null) => (id ? (t.activities.find((a) => a.id === id)?.est_cost ?? 0) : 0);
+  // One mistyped amount skews every transfer below, so flag it before anyone pays.
+  const suspects = t.expenses.filter((e) => looksOff(e.amount, estOf(e.activity_id)));
   const usedCats = CATEGORY_ORDER.filter((k) => t.expenses.some((e) => e.category === k));
 
   return (
@@ -150,6 +152,23 @@ export function SplitTab() {
             })}
           </View>
 
+          {suspects.length && transfers.length ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => t.openEditor({ kind: 'expense', expense: suspects[0] })}
+              style={({ hovered, pressed }) => [styles.warn, (hovered || pressed) && { opacity: 0.85 }]}>
+              <Icon name="alert" size={18} color={palette.coralDark} />
+              <Text style={styles.warnText}>
+                Kiểm tra trước khi chuyển tiền:{' '}
+                <Text style={{ fontFamily: font.extrabold }}>
+                  {suspects[0].title} {formatMoneyShort(suspects[0].amount)}
+                </Text>
+                {suspects.length > 1 ? ` và ${suspects.length - 1} khoản khác` : ''} có vẻ bị ghi dư số 0, nên số nợ
+                bên dưới đang lệch.
+              </Text>
+              <Text style={styles.warnGo}>Sửa</Text>
+            </Pressable>
+          ) : null}
           {transfers.length || t.expenses.length === 0 ? (
             <T variant="h2" style={{ marginTop: 6 }}>
               Gợi ý thanh toán
@@ -166,13 +185,17 @@ export function SplitTab() {
                   layout={LinearTransition}
                   style={styles.card}>
                   <Avatar id={tr.from} name={t.memberName(tr.from)} size={32} ring="#fff" />
-                  <Icon name="arrowRight" size={18} color={colors.muted} />
-                  <Avatar id={tr.to} name={t.memberName(tr.to)} size={32} ring="#fff" />
+                  {boxW > 420 ? <Icon name="arrowRight" size={18} color={colors.muted} /> : null}
+                  <View style={boxW > 420 ? undefined : { marginLeft: -16 }}>
+                    <Avatar id={tr.to} name={t.memberName(tr.to)} size={32} ring="#fff" />
+                  </View>
                   <View style={{ flex: 1, minWidth: 0 }}>
                     <Text style={styles.transferText} numberOfLines={1}>
                       {name(tr.from)} trả {tr.to === t.me ? 'bạn' : t.memberName(tr.to)}
                     </Text>
-                    <Text style={styles.transferAmt}>{formatMoney(tr.amount)}</Text>
+                    <Text style={styles.transferAmt} numberOfLines={1}>
+                      {formatMoney(tr.amount)}
+                    </Text>
                   </View>
                   {t.canEdit ? (
                     <Button
@@ -345,6 +368,16 @@ function Chip({ label, on, onPress, color }: { label: string; on: boolean; onPre
 }
 
 const styles = StyleSheet.create({
+  warn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    padding: 14,
+    borderRadius: radius.lg,
+    backgroundColor: palette.coralLight,
+  },
+  warnText: { flex: 1, fontFamily: font.semibold, fontSize: 13, lineHeight: 19, color: palette.coralDark },
+  warnGo: { fontFamily: font.extrabold, fontSize: 13, color: palette.coralDark },
   cols: { flexDirection: 'row', gap: 24, alignItems: 'flex-start' },
   hero: {
     backgroundColor: palette.purple,
