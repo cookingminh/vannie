@@ -83,34 +83,38 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
         ))}
       </View>
 
-      <Modal transparent visible={!!dialog} animationType="none" onRequestClose={() => close(false)}>
-        {dialog ? (
-          <Animated.View entering={FadeIn.duration(160)} exiting={FadeOut.duration(120)} style={styles.backdrop}>
-            <Pressable accessibilityLabel="Đóng" style={StyleSheet.absoluteFill} onPress={() => close(false)} />
-            <Animated.View entering={ZoomIn.springify().damping(18).stiffness(220)} style={styles.dialog}>
-              <IconBubble
-                name={dialog.icon ?? (danger ? 'alert' : 'sparkle')}
-                color={danger ? colors.red : colors.blue}
-                bg={danger ? '#FDE7E2' : '#EAF0FC'}
-                size={48}
-              />
-              <Animated.View entering={FadeInDown.delay(60)} style={{ gap: 6 }}>
-                <Text style={styles.dialogTitle}>{dialog.title}</Text>
-                <Text style={styles.dialogBody}>{dialog.message}</Text>
-              </Animated.View>
-              <View style={styles.dialogActions}>
-                <Button title="Huỷ" kind="secondary" style={{ flex: 1 }} onPress={() => close(false)} />
-                <Button
-                  title={dialog.confirmLabel ?? 'Đồng ý'}
-                  kind={danger ? 'primary' : 'dark'}
-                  style={{ flex: 1 }}
-                  onPress={() => close(true)}
+      {/* Mount only while open: on web each Modal portals in mount order, so mounting late keeps the
+          dialog above any sheet that is already open. */}
+      {dialog ? (
+        <Modal transparent visible animationType="none" onRequestClose={() => close(false)}>
+          {dialog ? (
+            <Animated.View entering={FadeIn.duration(160)} exiting={FadeOut.duration(120)} style={styles.backdrop}>
+              <Pressable accessibilityLabel="Đóng" style={StyleSheet.absoluteFill} onPress={() => close(false)} />
+              <Animated.View entering={ZoomIn.springify().damping(18).stiffness(220)} style={styles.dialog}>
+                <IconBubble
+                  name={dialog.icon ?? (danger ? 'alert' : 'sparkle')}
+                  color={danger ? colors.red : colors.blue}
+                  bg={danger ? '#FDE7E2' : '#EAF0FC'}
+                  size={48}
                 />
-              </View>
+                <Animated.View entering={FadeInDown.delay(60)} style={{ gap: 6 }}>
+                  <Text style={styles.dialogTitle}>{dialog.title}</Text>
+                  <Text style={styles.dialogBody}>{dialog.message}</Text>
+                </Animated.View>
+                <View style={styles.dialogActions}>
+                  <Button title="Huỷ" kind="secondary" style={{ flex: 1 }} onPress={() => close(false)} />
+                  <Button
+                    title={dialog.confirmLabel ?? 'Đồng ý'}
+                    kind={danger ? 'primary' : 'dark'}
+                    style={{ flex: 1 }}
+                    onPress={() => close(true)}
+                  />
+                </View>
+              </Animated.View>
             </Animated.View>
-          </Animated.View>
-        ) : null}
-      </Modal>
+          ) : null}
+        </Modal>
+      ) : null}
     </FeedbackContext.Provider>
   );
 }

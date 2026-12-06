@@ -23,11 +23,14 @@ export function Sheet({
   onClose,
   title,
   children,
+  footer,
 }: {
   visible: boolean;
   onClose: () => void;
   title: string;
   children: ReactNode;
+  /** Pinned below the scrolling content (primary actions). */
+  footer?: ReactNode;
 }) {
   const insets = useSafeAreaInsets();
   const { width, height } = useWindowDimensions();
@@ -56,6 +59,7 @@ export function Sheet({
             <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ gap: 16, paddingBottom: 8 }}>
               {children}
             </ScrollView>
+            {footer ? <View style={styles.footer}>{footer}</View> : null}
           </Animated.View>
         </KeyboardAvoidingView>
       ) : null}
@@ -76,6 +80,7 @@ const styles = StyleSheet.create({
     ...shadow.raised,
   },
   centered: { width: '100%', maxWidth: 520, borderRadius: radius.xl, padding: 24 },
+  footer: { borderTopWidth: 1, borderTopColor: colors.line, paddingTop: 12, gap: 8 },
   grabber: { alignSelf: 'center', width: 40, height: 5, borderRadius: 99, backgroundColor: '#D5DAE3', marginBottom: 4 },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   title: { fontFamily: font.extrabold, fontSize: 20, color: colors.ink },

@@ -1,632 +1,323 @@
-import * as Clipboard from 'expo-clipboard';
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useState } from 'react';
-import { Platform, Pressable, RefreshControl, ScrollView, Share, StyleSheet, View } from 'react-native';
-import Animated, { FadeInDown, FadeOut, LinearTransition, ZoomIn } from 'react-native-reanimated';
+import { useCallback, useRef, useState, type ReactNode } from 'react';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import Animated, { FadeIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { useFeedback } from '@/components/feedback';
 import { Icon, type IconName } from '@/components/icon';
 import { MapArt } from '@/components/illustrations';
-import { Sheet } from '@/components/sheet';
 import { TopBar } from '@/components/top-bar';
-import {
-  Appear,
-  Avatar,
-  AvatarStack,
-  Badge,
-  Button,
-  Card,
-  ErrorState,
-  Field,
-  IconBubble,
-  IconButton,
-  SectionTitle,
-  Segmented,
-  Skeleton,
-  T,
-} from '@/components/ui';
-import {
-  deleteTrip,
-  getTrip,
-  inviteByEmail,
-  listTripInvites,
-  regenerateInviteCode,
-  removeMember,
-  revokeInvite,
-  type TripWithMembers,
-} from '@/lib/api';
-import { useAuth } from '@/lib/auth';
-import {
-  formatDateRange,
-  formatMoneyShort,
-  friendlyError,
-  isValidEmail,
-  roleLabel,
-  tripDays,
-  tripPhase,
-  tripStatusLine,
-} from '@/lib/format';
+import { AvatarStack, Button, ErrorState, IconButton, Skeleton } from '@/components/ui';
+import { CalendarTab } from '@/features/trip/calendar';
+import { Editors } from '@/features/trip/editors';
+import { MapTab } from '@/features/trip/map-tab';
+import { MembersTab } from '@/features/trip/members';
+import { OverviewTab } from '@/features/trip/overview';
+import { SplitTab } from '@/features/trip/split';
+import { TripProvider, useTrip, type TripTab } from '@/features/trip/trip-context';
+import { formatDateRange, tripStatusLine } from '@/lib/format';
 import { colors, font, radius, shadow } from '@/lib/theme';
-import type { TripInvite, TripRole } from '@/lib/types';
 
-const roleOrder: Record<TripRole, number> = { owner: 0, editor: 1, viewer: 2 };
-const roleIcon: Record<TripRole, IconName> = { owner: 'crown', editor: 'edit', viewer: 'eye' };
-const roleTone = { owner: 'amber', editor: 'blue', viewer: 'neutral' } as const;
-
-const upcoming: { icon: IconName; title: string; body: string; color: string; bg: string }[] = [
-  { icon: 'wallet', title: 'Chi tiêu', body: 'Dự kiến vs thực tế theo hạng mục', color: '#1F4FD8', bg: '#EAF0FC' },
-  { icon: 'calendar', title: 'Lịch trình', body: 'Theo ngày, tuần, tháng', color: '#C2410C', bg: '#FDEDE4' },
-  { icon: 'mapPin', title: 'Bản đồ & ảnh', body: 'Chỗ ở, nơi đã đến', color: '#0B7A66', bg: '#E1F4EE' },
-  { icon: 'users', title: 'Chia tiền', body: 'Ai nợ ai, gọn gàng', color: '#6D3FD6', bg: '#EFE9FC' },
+const TABS: { key: TripTab; label: string; icon: IconName }[] = [
+  { key: 'overview', label: 'Tổng quan', icon: 'chart' },
+  { key: 'calendar', label: 'Lịch', icon: 'calendar' },
+  { key: 'split', label: 'Chia tiền', icon: 'wallet' },
+  { key: 'map', label: 'Bản đồ', icon: 'mapPin' },
+  { key: 'members', label: 'Nhóm', icon: 'users' },
 ];
+const isTab = (v: unknown): v is TripTab => TABS.some((t) => t.key === v);
 
-export default function TripDetail() {
-  const { id } = useLocalSearchParams<{ id: string }>();
-  const { session } = useAuth();
-  const { toast, confirm } = useFeedback();
-  const insets = useSafeAreaInsets();
-  const me = session!.user.id;
-
-  const [trip, setTrip] = useState<TripWithMembers | null | undefined>(undefined);
-  const [invites, setInvites] = useState<TripInvite[]>([]);
-  const [error, setError] = useState<string | null>(null);
-  const [refreshing, setRefreshing] = useState(false);
-  const [sheet, setSheet] = useState(false);
-  const [tab, setTab] = useState<'email' | 'code'>('email');
-
-  const [email, setEmail] = useState('');
-  const [inviteRole, setInviteRole] = useState<'editor' | 'viewer'>('editor');
-  const [inviteError, setInviteError] = useState<string | null>(null);
-  const [inviting, setInviting] = useState(false);
-  const [copied, setCopied] = useState(false);
-
-  const load = useCallback(async () => {
-    try {
-      const t = await getTrip(id);
-      setTrip(t);
-      if (t) setInvites(await listTripInvites(id));
-      setError(null);
-    } catch (e) {
-      setError(friendlyError(e));
-      setTrip((prev) => prev ?? null);
-    }
-  }, [id]);
-
-  useFocusEffect(
-    useCallback(() => {
-      load();
-    }, [load]),
-  );
-
-  if (trip === undefined) {
-    return (
-      <View style={{ flex: 1, backgroundColor: colors.bg }}>
-        <TopBar />
-        <View style={styles.containerStatic}>
-          <Skeleton height={260} r={radius.xl} />
-          <Skeleton height={56} r={radius.md} />
-          <Skeleton height={200} r={radius.lg} />
-        </View>
-      </View>
-    );
-  }
-
-  if (trip === null) {
-    return (
-      <View style={{ flex: 1, backgroundColor: colors.bg }}>
-        <TopBar title="Chuyến đi" />
-        <View style={styles.containerStatic}>
-          <ErrorState message={error ?? 'Không tìm thấy chuyến đi, hoặc bạn không còn là thành viên.'} onRetry={load} />
-          <Button title="Về danh sách chuyến đi" kind="secondary" onPress={() => router.replace('/')} />
-        </View>
-      </View>
-    );
-  }
-
-  const t = trip;
-  const myRole = t.members.find((m) => m.user_id === me)?.role ?? 'viewer';
-  const canEdit = myRole === 'owner' || myRole === 'editor';
-  const isOwner = myRole === 'owner';
-  const members = [...t.members].sort((a, b) => roleOrder[a.role] - roleOrder[b.role]);
-  const days = tripDays(t.start_date, t.end_date);
-  const phase = tripPhase(t.start_date, t.end_date);
-  const alone = t.members.length === 1 && invites.length === 0;
-
-  async function refresh() {
-    setRefreshing(true);
-    await load();
-    setRefreshing(false);
-  }
-
-  function openInvite(which: 'email' | 'code' = 'email') {
-    setTab(canEdit ? which : 'code');
-    setInviteError(null);
-    setSheet(true);
-  }
-
-  async function sendInvite() {
-    setInviteError(null);
-    const addr = email.trim().toLowerCase();
-    if (!isValidEmail(addr)) return setInviteError('Email chưa đúng định dạng.');
-    if (t.members.some((m) => m.profile?.email?.toLowerCase() === addr)) {
-      return setInviteError('Người này đã ở trong nhóm.');
-    }
-    setInviting(true);
-    try {
-      await inviteByEmail(t.id, me, addr, inviteRole);
-      setEmail('');
-      toast(`Đã mời ${addr}`);
-      setInvites(await listTripInvites(t.id));
-    } catch (e) {
-      setInviteError(friendlyError(e));
-    } finally {
-      setInviting(false);
-    }
-  }
-
-  async function onRevoke(inv: TripInvite) {
-    const ok = await confirm({
-      title: 'Thu hồi lời mời?',
-      message: `${inv.email} sẽ không thể nhận lời mời này nữa.`,
-      confirmLabel: 'Thu hồi',
-    });
-    if (!ok) return;
-    try {
-      await revokeInvite(inv.id);
-      setInvites((list) => list.filter((x) => x.id !== inv.id));
-      toast('Đã thu hồi lời mời', 'info');
-    } catch (e) {
-      toast(friendlyError(e), 'error');
-    }
-  }
-
-  const shareText = `Vào nhóm "${t.name}" trên Đi đâu đó nhé! Mở app, chọn "Có mã tham gia?" và nhập mã: ${t.invite_code}`;
-
-  async function copyCode() {
-    await Clipboard.setStringAsync(t.invite_code);
-    setCopied(true);
-    toast('Đã sao chép mã');
-    setTimeout(() => setCopied(false), 1800);
-  }
-
-  async function shareCode() {
-    if (Platform.OS === 'web') {
-      await Clipboard.setStringAsync(shareText);
-      toast('Đã sao chép lời mời, dán vào tin nhắn nhé');
-    } else {
-      await Share.share({ message: shareText });
-    }
-  }
-
-  async function newCode() {
-    const ok = await confirm({
-      title: 'Đổi mã tham gia?',
-      message: 'Mã cũ sẽ không dùng được nữa. Người đã vào nhóm không bị ảnh hưởng.',
-      confirmLabel: 'Đổi mã',
-      tone: 'default',
-      icon: 'refresh',
-    });
-    if (!ok) return;
-    try {
-      const code = await regenerateInviteCode(t.id);
-      setTrip({ ...t, invite_code: code });
-      toast('Đã tạo mã mới');
-    } catch (e) {
-      toast(friendlyError(e), 'error');
-    }
-  }
-
-  async function onRemove(userId: string, name: string) {
-    const self = userId === me;
-    const ok = await confirm({
-      title: self ? 'Rời chuyến đi?' : `Xoá ${name} khỏi nhóm?`,
-      message: self
-        ? 'Bạn sẽ không xem được chuyến này nữa, trừ khi được mời lại.'
-        : 'Họ sẽ không xem được chuyến này nữa.',
-      confirmLabel: self ? 'Rời nhóm' : 'Xoá',
-      icon: self ? 'door' : 'trash',
-    });
-    if (!ok) return;
-    try {
-      await removeMember(t.id, userId);
-      if (self) {
-        toast('Đã rời chuyến đi', 'info');
-        router.replace('/');
-      } else {
-        toast(`Đã xoá ${name} khỏi nhóm`, 'info');
-        await load();
-      }
-    } catch (e) {
-      toast(friendlyError(e), 'error');
-    }
-  }
-
-  async function onDelete() {
-    const ok = await confirm({
-      title: 'Xoá chuyến đi?',
-      message: `"${t.name}" và mọi dữ liệu của nó sẽ bị xoá vĩnh viễn với tất cả thành viên. Không hoàn tác được.`,
-      confirmLabel: 'Xoá vĩnh viễn',
-      icon: 'trash',
-    });
-    if (!ok) return;
-    try {
-      await deleteTrip(t.id);
-      toast('Đã xoá chuyến đi', 'info');
-      router.replace('/');
-    } catch (e) {
-      toast(friendlyError(e), 'error');
-    }
-  }
-
-  const stats = [
-    { label: 'Thời gian', value: days ? `${days} ngày` : '—' },
-    { label: 'Thành viên', value: `${t.members.length} người` },
-    { label: 'Ngân sách', value: t.budget_total ? formatMoneyShort(t.budget_total, t.currency) : 'Chưa đặt' },
-  ];
-
+export default function TripScreen() {
+  const { id, tab } = useLocalSearchParams<{ id: string; tab?: string }>();
+  const onTabChange = useCallback((t: TripTab) => router.setParams({ tab: t === 'overview' ? undefined : t }), []);
   return (
-    <View style={{ flex: 1, backgroundColor: colors.bg }}>
-      <TopBar
-        title={t.name}
-        right={
-          canEdit ? (
-            <IconButton
-              icon="edit"
-              label="Sửa thông tin chuyến"
-              onPress={() => router.push({ pathname: '/trips/new', params: { id: t.id } })}
-            />
-          ) : null
-        }
-      />
-      <ScrollView
-        contentContainerStyle={[styles.container, { paddingBottom: 48 + insets.bottom }]}
-        showsVerticalScrollIndicator={false}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.ink} />}>
-        {/* Cover */}
-        <Appear>
-          <View style={[styles.hero, { backgroundColor: t.cover_color }]}>
-            <View style={[StyleSheet.absoluteFill, { opacity: 0.55 }]}>
-              <MapArt width="100%" height={300} dark pins={false} />
-            </View>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-              <Badge
-                label={tripStatusLine(t.start_date, t.end_date)}
-                tone="onDark"
-                icon={phase === 'ongoing' ? 'route' : phase === 'done' ? 'check' : 'clock'}
-              />
-              <AvatarStack
-                people={members.map((m) => ({ id: m.user_id, name: m.profile?.display_name ?? '?' }))}
-                size={32}
-                ring="#fff"
-                max={5}
-              />
-            </View>
-            <View style={{ gap: 6 }}>
-              <T style={styles.heroTitle}>{t.name}</T>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 14 }}>
-                {t.destination ? (
-                  <View style={styles.heroMeta}>
-                    <Icon name="mapPin" size={15} color="rgba(255,255,255,0.9)" />
-                    <T style={styles.heroSub}>{t.destination}</T>
-                  </View>
-                ) : null}
-                <View style={styles.heroMeta}>
-                  <Icon name="calendar" size={15} color="rgba(255,255,255,0.9)" />
-                  <T style={styles.heroSub}>{formatDateRange(t.start_date, t.end_date)}</T>
-                </View>
-              </View>
-            </View>
-            <View style={styles.statRow}>
-              {stats.map((s) => (
-                <View key={s.label} style={styles.stat}>
-                  <T style={styles.statLabel}>{s.label}</T>
-                  <T style={styles.statValue} numberOfLines={1}>
-                    {s.value}
-                  </T>
-                </View>
-              ))}
+    <TripProvider
+      key={id}
+      tripId={id}
+      initialTab={isTab(tab) ? tab : 'overview'}
+      onTabChange={onTabChange}
+      fallback={({ status, message, retry }) =>
+        status === 'loading' ? (
+          <View style={{ flex: 1, backgroundColor: colors.bg }}>
+            <TopBar />
+            <View style={styles.static}>
+              <Skeleton width="60%" height={30} />
+              <Skeleton height={150} r={radius.xl} />
+              <Skeleton height={70} r={radius.lg} />
+              <Skeleton height={200} r={radius.lg} />
             </View>
           </View>
-        </Appear>
-
-        {/* Quick actions */}
-        <Appear index={1} style={{ flexDirection: 'row', gap: 10 }}>
-          <Button title="Mời bạn bè" icon="users" style={{ flex: 1 }} onPress={() => openInvite('email')} />
-          <Button
-            title="Mã tham gia"
-            icon="ticket"
-            kind="secondary"
-            style={{ flex: 1 }}
-            onPress={() => openInvite('code')}
-          />
-        </Appear>
-
-        {alone ? (
-          <Appear index={2}>
-            <View style={styles.nudge}>
-              <Animated.View entering={ZoomIn.delay(250).springify()}>
-                <IconBubble name="sparkle" color={colors.accent} bg="#FDE7E2" size={44} />
-              </Animated.View>
-              <View style={{ flex: 1, gap: 2 }}>
-                <T variant="h3">Chuyến đi đã sẵn sàng!</T>
-                <T variant="small">Mời hội bạn vào để cùng lên lịch trình và chia chi phí.</T>
-              </View>
-            </View>
-          </Appear>
-        ) : null}
-
-        {error ? <ErrorState message={error} onRetry={load} /> : null}
-
-        {/* Members */}
-        <Appear index={3}>
-          <Card>
-            <SectionTitle
-              title="Thành viên"
-              icon="users"
-              right={<Badge label={`${t.members.length}`} tone="neutral" />}
-            />
-            <Animated.View layout={LinearTransition} style={{ gap: 2 }}>
-              {members.map((m) => {
-                const name = m.profile?.display_name || m.profile?.email || 'Thành viên';
-                const isMe = m.user_id === me;
-                const canRemove = isOwner && !isMe;
-                return (
-                  <Animated.View key={m.user_id} exiting={FadeOut} layout={LinearTransition} style={styles.row}>
-                    <Avatar id={m.user_id} name={name} size={44} ring="#fff" />
-                    <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
-                      <T style={{ fontFamily: font.bold, fontSize: 15 }} numberOfLines={1}>
-                        {name}
-                        {isMe ? <T style={{ fontFamily: font.medium, color: colors.muted }}> (bạn)</T> : null}
-                      </T>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                        <Badge label={roleLabel[m.role]} tone={roleTone[m.role]} icon={roleIcon[m.role]} />
-                        <T variant="small" numberOfLines={1} style={{ flexShrink: 1 }}>
-                          {m.profile?.email}
-                        </T>
-                      </View>
-                    </View>
-                    {canRemove ? (
-                      <IconButton
-                        icon={isMe ? 'door' : 'x'}
-                        label={isMe ? 'Rời nhóm' : `Xoá ${name}`}
-                        color={colors.muted}
-                        bg={colors.bg}
-                        size={40}
-                        onPress={() => onRemove(m.user_id, name)}
-                      />
-                    ) : null}
-                  </Animated.View>
-                );
-              })}
-              {invites.map((inv) => (
-                <Animated.View
-                  key={inv.id}
-                  entering={FadeInDown}
-                  exiting={FadeOut}
-                  layout={LinearTransition}
-                  style={styles.row}>
-                  <View style={styles.pendingAvatar}>
-                    <Icon name="mail" size={18} color={colors.muted} />
-                  </View>
-                  <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
-                    <T style={{ fontSize: 15, color: colors.inkSoft }} numberOfLines={1}>
-                      {inv.email}
-                    </T>
-                    <Badge label="Đang chờ trả lời" tone="amber" icon="clock" />
-                  </View>
-                  {canEdit ? (
-                    <IconButton
-                      icon="x"
-                      label={`Thu hồi lời mời ${inv.email}`}
-                      color={colors.muted}
-                      bg={colors.bg}
-                      size={40}
-                      onPress={() => onRevoke(inv)}
-                    />
-                  ) : null}
-                </Animated.View>
-              ))}
-            </Animated.View>
-            <Pressable accessibilityRole="button" onPress={() => openInvite('email')} style={styles.addRow}>
-              <View style={styles.addIcon}>
-                <Icon name="plus" size={20} color={colors.blue} strokeWidth={2.4} />
-              </View>
-              <T style={{ fontFamily: font.bold, fontSize: 15, color: colors.blue }}>Mời thêm bạn</T>
-            </Pressable>
-          </Card>
-        </Appear>
-
-        {/* Coming soon */}
-        <Appear index={4}>
-          <Card>
-            <SectionTitle title="Sắp có trong chuyến này" icon="sparkle" />
-            <View style={styles.tiles}>
-              {upcoming.map((u) => (
-                <View key={u.title} style={styles.tile}>
-                  <IconBubble name={u.icon} color={u.color} bg={u.bg} size={40} />
-                  <T variant="h3" style={{ fontSize: 15 }}>
-                    {u.title}
-                  </T>
-                  <T variant="small">{u.body}</T>
-                </View>
-              ))}
-            </View>
-          </Card>
-        </Appear>
-
-        {isOwner ? (
-          <Appear index={5}>
-            <Button title="Xoá chuyến đi" icon="trash" kind="danger" onPress={onDelete} />
-          </Appear>
         ) : (
-          <Appear index={5}>
-            <Button title="Rời chuyến đi" icon="door" kind="danger" onPress={() => onRemove(me, '')} />
-          </Appear>
-        )}
-      </ScrollView>
-
-      {/* Invite sheet */}
-      <Sheet visible={sheet} onClose={() => setSheet(false)} title="Mời vào chuyến đi">
-        {canEdit ? (
-          <Segmented
-            value={tab}
-            onChange={setTab}
-            options={[
-              { value: 'email', label: 'Qua email', icon: 'mail' },
-              { value: 'code', label: 'Mã tham gia', icon: 'ticket' },
-            ]}
-          />
-        ) : null}
-
-        {tab === 'email' && canEdit ? (
-          <Animated.View key="email" entering={FadeInDown.duration(220)} style={{ gap: 14 }}>
-            <T variant="eyebrow" style={{ lineHeight: 20 }}>
-              Nhập email tài khoản của bạn bè. Lời mời sẽ hiện ở trang chủ khi họ đăng nhập.
-            </T>
-            <Field
-              label="Email"
-              icon="mail"
-              value={email}
-              onChangeText={(v) => {
-                setEmail(v);
-                setInviteError(null);
-              }}
-              autoCapitalize="none"
-              autoComplete="email"
-              keyboardType="email-address"
-              placeholder="ban.be@vidu.com"
-              onSubmitEditing={sendInvite}
-              error={inviteError}
-              autoFocus={Platform.OS === 'web'}
-            />
-            <View style={{ gap: 8 }}>
-              <T variant="label">Quyền</T>
-              <Segmented
-                value={inviteRole}
-                onChange={setInviteRole}
-                options={[
-                  { value: 'editor', label: 'Cùng lên kế hoạch', icon: 'edit' },
-                  { value: 'viewer', label: 'Chỉ xem', icon: 'eye' },
-                ]}
+          <View style={{ flex: 1, backgroundColor: colors.bg }}>
+            <TopBar title="Chuyến đi" />
+            <View style={styles.static}>
+              <ErrorState
+                message={message ?? 'Không tìm thấy chuyến đi, hoặc bạn không còn là thành viên.'}
+                onRetry={status === 'error' ? retry : undefined}
               />
+              <Button title="Về danh sách chuyến đi" kind="secondary" onPress={() => router.replace('/')} />
             </View>
-            <Button title="Gửi lời mời" icon="send" onPress={sendInvite} loading={inviting} disabled={!email.trim()} />
-            {invites.length > 0 ? (
-              <View style={{ gap: 4 }}>
-                <T variant="caps">Đang chờ ({invites.length})</T>
-                {invites.map((inv) => (
-                  <Animated.View key={inv.id} entering={FadeInDown} exiting={FadeOut} style={styles.row}>
-                    <Icon name="clock" size={16} color="#B45309" />
-                    <T style={{ flex: 1, fontSize: 14 }} numberOfLines={1}>
-                      {inv.email}
-                    </T>
-                    <Button title="Thu hồi" kind="ghost" size="sm" onPress={() => onRevoke(inv)} />
-                  </Animated.View>
-                ))}
-              </View>
-            ) : null}
-          </Animated.View>
+          </View>
+        )
+      }>
+      <TripShell />
+    </TripProvider>
+  );
+}
+
+function TripShell() {
+  const t = useTrip();
+  const { width } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const wide = width >= 900;
+  const [refreshing, setRefreshing] = useState(false);
+
+  // Coming back from "edit trip": refresh.
+  const first = useRef(true);
+  useFocusEffect(
+    useCallback(() => {
+      if (first.current) {
+        first.current = false;
+        return;
+      }
+      t.reload().catch(() => {});
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []),
+  );
+
+  const content: Record<TripTab, ReactNode> = {
+    overview: <OverviewTab />,
+    calendar: <CalendarTab />,
+    split: <SplitTab />,
+    map: <MapTab />,
+    members: <MembersTab />,
+  };
+  const navH = wide ? 0 : 64 + insets.bottom;
+
+  return (
+    <View style={{ flex: 1, flexDirection: 'row', backgroundColor: colors.bg }}>
+      {wide ? <Sidebar /> : null}
+      <View style={{ flex: 1 }}>
+        {!wide ? <PhoneTopBar /> : null}
+        {t.tab === 'map' ? (
+          <View style={{ flex: 1, marginBottom: navH }}>
+            <MapTab />
+          </View>
         ) : (
-          <Animated.View key="code" entering={FadeInDown.duration(220)} style={{ gap: 14 }}>
-            <T variant="eyebrow" style={{ lineHeight: 20 }}>
-              Gửi mã này qua tin nhắn. Bạn bè mở app, chọn “Có mã tham gia?” và nhập mã để vào nhóm.
-            </T>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Sao chép mã"
-              onPress={copyCode}
-              style={styles.code}>
-              <View style={[StyleSheet.absoluteFill, { opacity: 0.4 }]}>
-                <MapArt width="100%" height={140} dark pins={false} />
-              </View>
-              <T style={styles.codeText}>{t.invite_code}</T>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                <Icon name={copied ? 'check' : 'copy'} size={14} color={copied ? '#5EE0B8' : colors.mutedOnDark} />
-                <T style={{ fontFamily: font.semibold, fontSize: 12, color: copied ? '#5EE0B8' : colors.mutedOnDark }}>
-                  {copied ? 'Đã sao chép' : 'Chạm để sao chép'}
-                </T>
-              </View>
-            </Pressable>
-            <Button
-              title={Platform.OS === 'web' ? 'Sao chép lời mời' : 'Chia sẻ lời mời'}
-              icon="share"
-              kind="dark"
-              onPress={shareCode}
-            />
-            {isOwner ? <Button title="Đổi mã mới" icon="refresh" kind="ghost" onPress={newCode} /> : null}
-          </Animated.View>
+          <ScrollView
+            key={t.tab}
+            contentContainerStyle={[
+              styles.container,
+              { paddingBottom: navH + 32, paddingTop: wide ? 28 + insets.top : 4 },
+            ]}
+            showsVerticalScrollIndicator={false}
+            refreshControl={
+              <RefreshControl
+                refreshing={refreshing}
+                tintColor={colors.ink}
+                onRefresh={async () => {
+                  setRefreshing(true);
+                  await t.reload().catch(() => {});
+                  setRefreshing(false);
+                }}
+              />
+            }>
+            <Animated.View entering={FadeIn.duration(220)}>{content[t.tab]}</Animated.View>
+          </ScrollView>
         )}
-      </Sheet>
+        {!wide ? <BottomNav /> : null}
+      </View>
+      <Editors />
+    </View>
+  );
+}
+
+function PhoneTopBar() {
+  const t = useTrip();
+  const people = t.members.map((m) => ({ id: m.user_id, name: m.profile?.display_name ?? '?' }));
+  return (
+    <TopBar
+      title={t.tab === 'overview' ? '' : t.trip.name}
+      right={
+        t.tab === 'members' ? null : (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Nhóm"
+            onPress={() => t.setTab('members')}
+            style={styles.groupBtn}>
+            <AvatarStack people={people} size={26} ring="#fff" max={3} />
+          </Pressable>
+        )
+      }
+    />
+  );
+}
+
+function BottomNav() {
+  const t = useTrip();
+  const insets = useSafeAreaInsets();
+  const left = TABS.slice(0, 2);
+  const right = TABS.slice(2, 4);
+  const item = (x: (typeof TABS)[number]) => {
+    const on = t.tab === x.key;
+    return (
+      <Pressable
+        key={x.key}
+        accessibilityRole="tab"
+        accessibilityState={{ selected: on }}
+        onPress={() => t.setTab(x.key)}
+        style={styles.navItem}>
+        <Icon name={x.icon} size={22} color={on ? colors.ink : '#9AA4B5'} strokeWidth={on ? 2.3 : 2} />
+        <Text style={[styles.navText, { color: on ? colors.ink : '#9AA4B5' }]}>{x.label}</Text>
+      </Pressable>
+    );
+  };
+  return (
+    <View style={[styles.nav, { height: 64 + insets.bottom, paddingBottom: insets.bottom }]}>
+      {left.map(item)}
+      {t.canEdit ? (
+        <View style={{ flex: 1, alignItems: 'center' }}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Thêm khoản chi"
+            onPress={() => t.openEditor({ kind: 'expense' })}
+            style={({ pressed }) => [styles.fab, pressed && { transform: [{ scale: 0.94 }] }]}>
+            <Icon name="plus" size={26} color="#fff" strokeWidth={2.6} />
+          </Pressable>
+        </View>
+      ) : null}
+      {right.map(item)}
+    </View>
+  );
+}
+
+function Sidebar() {
+  const t = useTrip();
+  const insets = useSafeAreaInsets();
+  const { trip } = t;
+  return (
+    <View style={[styles.side, { paddingTop: 20 + insets.top }]}>
+      <Pressable
+        accessibilityRole="button"
+        onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
+        style={styles.backRow}>
+        <Icon name="arrowLeft" size={18} color={colors.muted} />
+        <Text style={{ fontFamily: font.semibold, fontSize: 13, color: colors.muted }}>Tất cả chuyến đi</Text>
+      </Pressable>
+      <View style={[styles.sideCover, { backgroundColor: trip.cover_color }]}>
+        <View style={[StyleSheet.absoluteFill, { opacity: 0.5 }]}>
+          <MapArt width="100%" height={140} dark pins={false} />
+        </View>
+        <Text style={styles.sideStatus}>{tripStatusLine(trip.start_date, trip.end_date)}</Text>
+        <Text style={styles.sideName} numberOfLines={2}>
+          {trip.name}
+        </Text>
+        <Text style={styles.sideDates}>{formatDateRange(trip.start_date, trip.end_date)}</Text>
+      </View>
+      <View style={{ gap: 4 }}>
+        {TABS.map((x) => {
+          const on = t.tab === x.key;
+          return (
+            <Pressable
+              key={x.key}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: on }}
+              onPress={() => t.setTab(x.key)}
+              style={({ hovered }) => [
+                styles.sideItem,
+                on ? styles.sideItemOn : hovered ? { backgroundColor: colors.bg } : null,
+              ]}>
+              <Icon name={x.icon} size={20} color={on ? '#fff' : colors.inkSoft} />
+              <Text style={[styles.sideText, on && { color: '#fff' }]}>{x.label}</Text>
+              {x.key === 'members' ? (
+                <Text style={[styles.sideCount, on && { color: '#fff' }]}>{t.members.length}</Text>
+              ) : null}
+            </Pressable>
+          );
+        })}
+      </View>
+      {t.canEdit ? (
+        <View style={{ gap: 8, marginTop: 'auto' }}>
+          <Button title="Thêm khoản chi" icon="plus" onPress={() => t.openEditor({ kind: 'expense' })} />
+          <Button
+            title="Lên kế hoạch"
+            icon="calendar"
+            kind="secondary"
+            onPress={() => t.openEditor({ kind: 'activity' })}
+          />
+        </View>
+      ) : null}
+      {t.canEdit ? (
+        <IconButton
+          icon="settings"
+          label="Sửa thông tin chuyến"
+          bg={colors.bg}
+          size={40}
+          onPress={() => router.push({ pathname: '/trips/new', params: { id: trip.id } })}
+        />
+      ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { width: '100%', maxWidth: 760, alignSelf: 'center', paddingHorizontal: 20, paddingTop: 4, gap: 16 },
-  containerStatic: { width: '100%', maxWidth: 760, alignSelf: 'center', padding: 20, gap: 16 },
-  hero: { borderRadius: radius.xl, padding: 20, gap: 20, overflow: 'hidden', ...shadow.raised },
-  heroTitle: { fontFamily: font.extrabold, fontSize: 30, lineHeight: 36, color: '#fff', letterSpacing: -0.7 },
-  heroMeta: { flexDirection: 'row', alignItems: 'center', gap: 5 },
-  heroSub: { fontFamily: font.semibold, fontSize: 14, color: 'rgba(255,255,255,0.92)' },
-  statRow: {
-    flexDirection: 'row',
-    backgroundColor: 'rgba(18,33,58,0.28)',
-    borderRadius: radius.md,
-    padding: 12,
-    gap: 8,
-  },
-  stat: { flex: 1, gap: 2 },
-  statLabel: { fontFamily: font.medium, fontSize: 11, color: 'rgba(255,255,255,0.75)' },
-  statValue: { fontFamily: font.extrabold, fontSize: 15, color: '#fff' },
-  nudge: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
+  static: { width: '100%', maxWidth: 760, alignSelf: 'center', padding: 20, gap: 16 },
+  container: { width: '100%', maxWidth: 780, alignSelf: 'center', paddingHorizontal: 20 },
+  groupBtn: { backgroundColor: '#fff', borderRadius: 99, paddingVertical: 5, paddingHorizontal: 8, ...shadow.card },
+  nav: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
     backgroundColor: '#fff',
-    borderRadius: radius.lg,
-    padding: 14,
-    borderWidth: 1.5,
-    borderColor: '#F8D3CB',
-    borderStyle: 'dashed',
+    borderTopWidth: 1,
+    borderTopColor: '#E4E8EF',
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    paddingTop: 8,
   },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8 },
-  pendingAvatar: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    borderWidth: 2,
-    borderStyle: 'dashed',
-    borderColor: colors.border,
+  navItem: { flex: 1, alignItems: 'center', gap: 3, minHeight: 48 },
+  navText: { fontFamily: font.bold, fontSize: 11 },
+  fab: {
+    width: 58,
+    height: 58,
+    marginTop: -28,
+    borderRadius: 20,
+    backgroundColor: colors.accent,
     alignItems: 'center',
     justifyContent: 'center',
+    boxShadow: '0 10px 22px rgba(232,73,47,0.4)',
   },
-  addRow: {
+  side: {
+    width: 268,
+    backgroundColor: '#fff',
+    borderRightWidth: 1,
+    borderRightColor: colors.line,
+    paddingHorizontal: 16,
+    paddingBottom: 20,
+    gap: 16,
+  },
+  backRow: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 32 },
+  sideCover: {
+    borderRadius: radius.lg,
+    padding: 16,
+    gap: 4,
+    overflow: 'hidden',
+    minHeight: 130,
+    justifyContent: 'flex-end',
+  },
+  sideStatus: { fontFamily: font.bold, fontSize: 11, color: 'rgba(255,255,255,0.85)' },
+  sideName: { fontFamily: font.extrabold, fontSize: 20, lineHeight: 25, color: '#fff' },
+  sideDates: { fontFamily: font.semibold, fontSize: 12, color: 'rgba(255,255,255,0.9)' },
+  sideItem: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    paddingTop: 12,
-    borderTopWidth: 1,
-    borderTopColor: colors.line,
-    minHeight: 56,
+    minHeight: 46,
+    paddingHorizontal: 12,
+    borderRadius: 12,
   },
-  addIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: '#EAF0FC',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
-  tile: { flexGrow: 1, flexBasis: 130, backgroundColor: colors.bg, borderRadius: radius.md, padding: 14, gap: 6 },
-  code: {
-    backgroundColor: colors.ink,
-    borderRadius: radius.lg,
-    paddingVertical: 24,
-    alignItems: 'center',
-    gap: 6,
-    overflow: 'hidden',
-  },
-  codeText: { fontFamily: font.extrabold, fontSize: 36, letterSpacing: 6, color: '#fff' },
+  sideItemOn: { backgroundColor: colors.ink },
+  sideText: { flex: 1, fontFamily: font.bold, fontSize: 14, color: colors.inkSoft },
+  sideCount: { fontFamily: font.bold, fontSize: 12, color: colors.muted },
 });

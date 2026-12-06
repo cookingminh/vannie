@@ -2,16 +2,29 @@
 
 A group trip planner. One codebase runs on **web, iOS and Android** (Expo + React Native), with **Supabase** as the backend. The app UI is in Vietnamese; amounts are in VND.
 
-## What the MVP does
+## Features
 
-- Sign up / sign in with email and password.
-- Create a trip: name, destination, start/end dates, planned budget, cover colour. Edit and delete trips.
-- Invite friends two ways:
-  - **By email**: the invite shows on the invitee's home screen when they sign in with that email (Join / Decline). Pick "plan together" (editor) or "view only" (viewer); revoke pending invites.
-  - **By 8-character join code**: share it over chat; the friend enters it on the home screen. The owner can rotate the code.
-- Member list with roles (owner / editor / viewer); members can leave, the owner can remove members.
-
-Not built yet (see the mockup): planned vs actual expenses by category, day/week/month itinerary, map with places and photos, expense splitting.
+- **Accounts**: sign up / sign in with email and password.
+- **Trips**: name, destination, dates, cover colour. Edit and delete.
+- **Invites**: by email (the invite shows on the invitee's home screen; pick "plan together" = editor or "view only" = viewer; revoke pending ones) or by an 8-character join code the owner can rotate. Roles: owner / editor / viewer.
+- **Overview** (`Tổng quan`): spent vs. budget card, today's plan, a smart tip (e.g. which category is over budget), counters, and per-category cards that expand into estimated → actual rows for each linked activity.
+- **Budgets by category** (go, stay, eat, play, shop, other). The first time, budgets are prefilled from the itinerary's estimates. The trip total follows the sum.
+- **Calendar** (`Lịch`):
+  - **Day**: an hour grid with start and return times, overlapping activities side by side, a "now" line, untimed items, and the day's estimate vs. spent.
+  - **Week**: 7 columns of coloured blocks.
+  - **Month**: a heat grid of estimated cost per day.
+  - Tap an empty hour to add an activity there. Each activity has a category, estimated cost, place and note, and shows what was actually spent on it.
+- **Expenses and splitting** (`Chia tiền`):
+  - Add an expense with a keypad (typing on web works too), choosing who paid and who shares it.
+  - Each member gets a balance, and the app suggests the fewest transfers to settle up.
+  - Tap "Đã trả" to record a payment, and undo it from the history.
+  - Expenses are listed by day and can be filtered by category or "mine".
+- **Map** (`Bản đồ`):
+  - Pins show places you want to visit, places you visited, and stays. Filter them, search places (OpenStreetMap Nominatim), or drop a pin by tapping the map.
+  - Each place card shows the plans scheduled there, linked to the calendar, and has a "plan something here" button.
+  - Mark a place as visited (with the time) and add photos. Photos open in a full-screen viewer.
+- **Realtime**: changes by other members show up live (Supabase Realtime).
+- Responsive: phone layout with bottom tabs and a quick "add expense" button; wide screens (≥900px) get a sidebar and a side panel on the map.
 
 ## Run it locally
 
@@ -20,7 +33,7 @@ Needs Node 20+, Docker (for local Supabase) and the [Supabase CLI](https://supab
 ```bash
 npm install
 npm run db:start          # start local Supabase, apply migrations
-npm run db:reset          # reload the schema and the demo data in supabase/seed.sql
+npm run db:reset          # reload the schema + demo data (supabase/seed.sql) and upload demo photos
 npx expo start            # press w for web (http://localhost:8081), or scan the QR code with Expo Go
 ```
 
@@ -28,7 +41,8 @@ npx expo start            # press w for web (http://localhost:8081), or scan the
 
 - Studio (browse the database): http://127.0.0.1:55323
 - Mailpit (emails, if confirmation is enabled): http://127.0.0.1:55324
-- RLS and invite-flow smoke test: `npm run test:db`
+- RLS smoke test (invites, roles, expenses, splits, photos): `npm run test:db`
+- Demo photos only: `npm run db:photos` (generates landscape PNGs and uploads them as the demo users)
 
 ### Demo accounts
 
@@ -36,7 +50,7 @@ npx expo start            # press w for web (http://localhost:8081), or scan the
 
 | Account | What you'll see |
 | --- | --- |
-| `minh@demo.test` | Owns an ongoing trip (Đà Lạt, 4 people), a past trip (Hội An) and an undated one (Sapa, with 2 pending invites). Member of Lan's upcoming trip. Has a pending invite to Huy's Bangkok trip. |
+| `minh@demo.test` | **Start here.** Owns an ongoing trip (Đà Lạt, 4 people, today is day 3 of 4, with a full itinerary, budgets, 17 expenses, 10 map pins and photos), a past trip (Hội An) and an undated one (Sapa, with 2 pending invites). Member of Lan's upcoming trip. Has a pending invite to Huy's Bangkok trip. |
 | `lan@demo.test` | Owns the upcoming Phú Quốc trip (with a pending invite to Linh); editor on Đà Lạt. |
 | `huy@demo.test` | Owns the upcoming Bangkok trip; editor on Đà Lạt and Hội An. |
 | `an@demo.test` | View-only member on Đà Lạt; editor on Bangkok; pending invite to Sapa. |
@@ -58,12 +72,20 @@ src/app/                 screens (Expo Router)
   sign-in.tsx, sign-up.tsx
   index.tsx              trip list, pending invites, join by code
   trips/new.tsx          create / edit a trip (?id=)
-  trips/[id].tsx         trip details, members, invite sheet
+  trips/[id].tsx         trip shell: sidebar (wide) or top bar + bottom tabs (phone)
+src/features/trip/       the trip tabs
+  trip-context.tsx       loads a trip's data, realtime reload, derived totals, editor state
+  overview.tsx, calendar.tsx, split.tsx, map-tab.tsx, members.tsx
+  editors.tsx            activity / expense / place / budget sheets
+  trip-map.web.tsx       Leaflet + OpenStreetMap tiles (web)
+  trip-map.tsx           react-native-maps (iOS / Android)
 src/components/          shared UI: ui.tsx, feedback.tsx (toast + confirm), sheet.tsx, icon.tsx, illustrations.tsx
-src/lib/                 Supabase client, auth, API calls, formatting, theme
+src/lib/                 Supabase client, auth, API calls, formatting, theme,
+                         categories.ts, money.ts (splits, balances, transfers), dates.ts
 supabase/migrations/     schema + RLS + RPCs
 supabase/seed.sql        local demo data
-scripts/smoke-test.mjs   RLS and invite-flow checks against local Supabase
+scripts/smoke-test.mjs   RLS checks against local Supabase
+scripts/seed-photos.mjs  uploads generated demo photos (local only)
 ```
 
 Look and feel follow the approved mockup: Be Vietnam Pro, navy `#12213A`, background `#F3F5F9`, accent `#E8492F`, rounded 20px cards.
@@ -72,6 +94,13 @@ Look and feel follow the approved mockup: Be Vietnam Pro, navy `#12213A`, backgr
 
 - `profiles`: 1:1 with `auth.users`, created on sign-up. Emails are stored lowercase and can't be edited directly.
 - `trips` + `trip_members` (role `owner` / `editor` / `viewer`) + `trip_invites` (email, status `pending/accepted/declined/revoked`).
-- Future tables (expenses, budget categories, itinerary activities, places/photos, splits) only need a `trip_id` column and can reuse `is_trip_member()` / `can_edit_trip()` in their RLS policies.
-- Multi-step actions run as `security definer` RPCs: `create_trip`, `accept_invite`, `decline_invite`, `join_trip_by_code`, `regenerate_invite_code`, `my_pending_invites`.
+- `trip_budgets` (trip, category, amount), `activities` (day, start/end time, category, estimated cost, place, note), `expenses` (amount, category, day, payer, optional activity) + `expense_shares` (who shares it, equal split), `settlements` (from, to, amount).
+- `places` (`spot` or `stay`, lat/lng, `visited_at`) + `place_photos`. Photo files live in the private `trip-photos` storage bucket at `<trip_id>/<place_id>/<file>` and are shown via signed URLs.
+- Every table carries `trip_id`. Members read; editors write; viewers only read. Triggers stop rows from pointing at another trip's places, activities or members. `save_expense` and `set_trip_budgets` write several rows in one transaction.
+- Invite and trip actions run as `security definer` RPCs: `create_trip`, `accept_invite`, `decline_invite`, `join_trip_by_code`, `regenerate_invite_code`, `my_pending_invites`.
 - Money is stored as `bigint` in the currency's smallest unit (VND has none), with a `currency` column for later multi-currency support.
+
+## Maps
+
+- Web uses Leaflet with the standard OpenStreetMap tiles (softened with a CSS filter). That's fine for development and light use; for production traffic, switch to a tile provider with a key (MapTiler, Stadia, Mapbox…) in `trip-map.web.tsx`, per the [OSM tile usage policy](https://operations.osmfoundation.org/policies/tiles/).
+- iOS uses Apple Maps and Android uses Google Maps via `react-native-maps`. Android release builds need a Google Maps API key (`android.config.googleMaps.apiKey` in `app.json`).

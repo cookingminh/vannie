@@ -51,3 +51,72 @@ export type PendingInvite = {
   invited_by_name: string;
   created_at: string;
 };
+
+export type Category = 'go' | 'stay' | 'eat' | 'play' | 'shop' | 'other';
+export type PlaceKind = 'spot' | 'stay';
+
+export type Budget = { trip_id: string; category: Category; amount: number };
+
+export type Place = {
+  id: string;
+  trip_id: string;
+  name: string;
+  kind: PlaceKind;
+  lat: number;
+  lng: number;
+  address: string | null;
+  note: string | null;
+  visited_at: string | null;
+  created_by: string | null;
+  created_at: string;
+};
+
+export type PlacePhoto = {
+  id: string;
+  trip_id: string;
+  place_id: string;
+  path: string;
+  uploaded_by: string | null;
+  created_at: string;
+  /** Signed URL, filled in by the client. */
+  url?: string;
+};
+
+export type Activity = {
+  id: string;
+  trip_id: string;
+  day: string;
+  /** 'HH:MM:SS' or null (no set time). */
+  start_time: string | null;
+  end_time: string | null;
+  title: string;
+  category: Category;
+  est_cost: number;
+  note: string | null;
+  place_id: string | null;
+  created_by: string | null;
+};
+
+export type Expense = {
+  id: string;
+  trip_id: string;
+  title: string;
+  amount: number;
+  category: Category;
+  spent_on: string;
+  paid_by: string;
+  activity_id: string | null;
+  note: string | null;
+  created_by: string | null;
+  created_at: string;
+  shares: { user_id: string }[];
+};
+
+export type Settlement = {
+  id: string;
+  trip_id: string;
+  from_user: string;
+  to_user: string;
+  amount: number;
+  created_at: string;
+};

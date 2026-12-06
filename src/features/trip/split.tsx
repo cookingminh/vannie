@@ -1,0 +1,299 @@
+import { useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import Animated, { FadeIn, FadeInDown, FadeOut, LinearTransition, ZoomIn } from 'react-native-reanimated';
+
+import { useFeedback } from '@/components/feedback';
+import { Icon } from '@/components/icon';
+import { Avatar, Button, T } from '@/components/ui';
+import { CATEGORIES, CATEGORY_ORDER } from '@/lib/categories';
+import { addSettlement, deleteSettlement } from '@/lib/api';
+import { dayLabel } from '@/lib/dates';
+import { colorFor, formatMoney, friendlyError } from '@/lib/format';
+import { computeBalances, splitShares, suggestTransfers } from '@/lib/money';
+import { colors, font, radius, shadow } from '@/lib/theme';
+import type { Category } from '@/lib/types';
+
+import { Bar, CatBubble, DashedButton, PageTitle } from './bits';
+import { useTrip } from './trip-context';
+
+export function SplitTab() {
+  const t = useTrip();
+  const { toast } = useFeedback();
+  const [filter, setFilter] = useState<Category | 'all' | 'mine'>('all');
+  const [busy, setBusy] = useState<string | null>(null);
+
+  const balances = computeBalances(
+    t.members.map((m) => m.user_id),
+    t.expenses,
+    t.settlements,
+  ).sort((a, b) => b.paid - a.paid);
+  const maxPaid = Math.max(1, ...balances.map((b) => b.paid));
+  const transfers = suggestTransfers(balances);
+  const n = t.members.length;
+  const name = (id: string) => (id === t.me ? 'Bạn' : t.memberName(id));
+
+  async function markPaid(from: string, to: string, amount: number) {
+    const key = `${from}>${to}`;
+    setBusy(key);
+    try {
+      await addSettlement(t.trip.id, from, to, amount);
+      await t.reload();
+      toast(`Đã ghi: ${name(from)} trả ${t.memberName(to)} ${formatMoney(amount)}`);
+    } catch (e) {
+      toast(friendlyError(e), 'error');
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  async function undo(id: string) {
+    setBusy(id);
+    try {
+      await deleteSettlement(id);
+      await t.reload();
+      toast('Đã hoàn tác', 'info');
+    } catch (e) {
+      toast(friendlyError(e), 'error');
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  const list = t.expenses.filter((e) =>
+    filter === 'all'
+      ? true
+      : filter === 'mine'
+        ? e.paid_by === t.me || e.shares.some((s) => s.user_id === t.me)
+        : e.category === filter,
+  );
+  const byDay = new Map<string, typeof list>();
+  for (const e of list) byDay.set(e.spent_on, [...(byDay.get(e.spent_on) ?? []), e]);
+  const usedCats = CATEGORY_ORDER.filter((k) => t.expenses.some((e) => e.category === k));
+
+  return (
+    <View style={{ gap: 16 }}>
+      <PageTitle
+        title="Chia tiền"
+        sub={
+          t.expenses.length
+            ? `Tổng ${formatMoney(t.spentTotal)} · ${n} người, trung bình ${formatMoney(Math.round(t.spentTotal / n))}/người`
+            : 'Ghi lại ai trả gì, app tự tính ai nợ ai.'
+        }
+      />
+
+      <View style={{ gap: 10 }}>
+        {balances.map((b, i) => {
+          const owes = b.net < 0;
+          const settled = b.net === 0;
+          return (
+            <Animated.View key={b.userId} entering={FadeInDown.delay(i * 50)} style={styles.card}>
+              <Avatar id={b.userId} name={t.memberName(b.userId)} size={42} ring="#fff" />
+              <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                <Text style={styles.name} numberOfLines={1}>
+                  {t.memberName(b.userId)}
+                  {b.userId === t.me ? (
+                    <Text style={{ color: colors.muted, fontFamily: font.medium }}> (bạn)</Text>
+                  ) : null}
+                </Text>
+                <Text style={styles.sub}>
+                  Đã trả {formatMoney(b.paid)} · phần mình {formatMoney(b.share)}
+                </Text>
+                <View style={{ marginTop: 4 }}>
+                  <Bar pct={(b.paid / maxPaid) * 100} color={colorFor(b.userId)} height={6} delay={150 + i * 60} />
+                </View>
+              </View>
+              <View style={{ alignItems: 'flex-end' }}>
+                <Text style={styles.balLabel}>{settled ? 'Đã xong' : owes ? 'Cần trả' : 'Được nhận'}</Text>
+                <Text style={[styles.balValue, { color: settled ? colors.muted : owes ? colors.red : colors.green }]}>
+                  {settled ? '0đ' : formatMoney(Math.abs(b.net))}
+                </Text>
+              </View>
+            </Animated.View>
+          );
+        })}
+      </View>
+
+      <T variant="h2" style={{ marginTop: 6 }}>
+        Gợi ý thanh toán
+      </T>
+      <Animated.View layout={LinearTransition} style={{ gap: 10 }}>
+        {transfers.map((tr) => {
+          const key = `${tr.from}>${tr.to}`;
+          return (
+            <Animated.View
+              key={key}
+              entering={FadeInDown}
+              exiting={FadeOut}
+              layout={LinearTransition}
+              style={styles.card}>
+              <Avatar id={tr.from} name={t.memberName(tr.from)} size={32} ring="#fff" />
+              <Icon name="arrowRight" size={18} color={colors.muted} />
+              <Avatar id={tr.to} name={t.memberName(tr.to)} size={32} ring="#fff" />
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={styles.transferText} numberOfLines={1}>
+                  {name(tr.from)} trả {tr.to === t.me ? 'bạn' : t.memberName(tr.to)}
+                </Text>
+                <Text style={styles.transferAmt}>{formatMoney(tr.amount)}</Text>
+              </View>
+              {t.canEdit ? (
+                <Button
+                  title="Đã trả"
+                  icon="check"
+                  kind="dark"
+                  size="sm"
+                  loading={busy === key}
+                  onPress={() => markPaid(tr.from, tr.to, tr.amount)}
+                />
+              ) : null}
+            </Animated.View>
+          );
+        })}
+        {transfers.length === 0 && t.expenses.length > 0 ? (
+          <Animated.View entering={ZoomIn.springify()} style={styles.done}>
+            <Text style={styles.doneText}>Xong hết rồi, không ai nợ ai!</Text>
+          </Animated.View>
+        ) : null}
+        {t.expenses.length === 0 ? <Text style={styles.sub}>Chưa có khoản chi nào để chia.</Text> : null}
+      </Animated.View>
+
+      {t.settlements.length ? (
+        <View style={{ gap: 8 }}>
+          <Text style={styles.caps}>Đã thanh toán</Text>
+          {[...t.settlements].reverse().map((s) => (
+            <Animated.View
+              key={s.id}
+              entering={FadeIn}
+              exiting={FadeOut}
+              layout={LinearTransition}
+              style={[styles.card, { opacity: 0.75 }]}>
+              <Icon name="check" size={18} color={colors.green} strokeWidth={2.6} />
+              <Text style={[styles.transferText, { flex: 1, textDecorationLine: 'line-through' }]} numberOfLines={1}>
+                {name(s.from_user)} → {s.to_user === t.me ? 'bạn' : t.memberName(s.to_user)} · {formatMoney(s.amount)}
+              </Text>
+              {t.canEdit ? (
+                <Button
+                  title="Hoàn tác"
+                  icon="undo"
+                  kind="ghost"
+                  size="sm"
+                  loading={busy === s.id}
+                  onPress={() => undo(s.id)}
+                />
+              ) : null}
+            </Animated.View>
+          ))}
+        </View>
+      ) : null}
+
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 6 }}>
+        <T variant="h2">Các khoản chi</T>
+        <T variant="small">{t.expenses.length} khoản</T>
+      </View>
+      {t.canEdit ? <DashedButton title="Thêm khoản chi" onPress={() => t.openEditor({ kind: 'expense' })} /> : null}
+
+      {t.expenses.length ? (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+          <Chip label="Tất cả" on={filter === 'all'} onPress={() => setFilter('all')} />
+          <Chip label="Liên quan tới tôi" on={filter === 'mine'} onPress={() => setFilter('mine')} />
+          {usedCats.map((k) => (
+            <Chip
+              key={k}
+              label={CATEGORIES[k].name}
+              color={CATEGORIES[k].color}
+              on={filter === k}
+              onPress={() => setFilter(k)}
+            />
+          ))}
+        </ScrollView>
+      ) : null}
+
+      {[...byDay.entries()].map(([day, exps]) => (
+        <View key={day} style={{ gap: 8 }}>
+          <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+            <Text style={styles.caps}>{dayLabel(day)}</Text>
+            <Text style={styles.caps}>{formatMoney(exps.reduce((s, e) => s + e.amount, 0))}</Text>
+          </View>
+          <View style={styles.listCard}>
+            {exps.map((e, i) => {
+              const mine = splitShares(e).get(t.me);
+              return (
+                <Pressable
+                  key={e.id}
+                  accessibilityRole="button"
+                  onPress={() => t.openEditor({ kind: 'expense', expense: e })}
+                  style={({ pressed }) => [
+                    styles.expRow,
+                    i > 0 && { borderTopWidth: 1, borderTopColor: colors.line },
+                    pressed && { backgroundColor: colors.bg },
+                  ]}>
+                  <CatBubble cat={e.category} size={38} />
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={styles.expTitle} numberOfLines={1}>
+                      {e.title}
+                    </Text>
+                    <Text style={styles.sub} numberOfLines={1}>
+                      {e.paid_by === t.me ? 'Bạn' : t.memberName(e.paid_by)} trả ·{' '}
+                      {e.shares.length === n ? `chia đều ${n}` : `chia ${e.shares.length} người`}
+                    </Text>
+                  </View>
+                  <View style={{ alignItems: 'flex-end' }}>
+                    <Text style={styles.expAmt}>{formatMoney(e.amount)}</Text>
+                    {mine ? <Text style={styles.sub}>phần bạn {formatMoney(mine)}</Text> : null}
+                  </View>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+function Chip({ label, on, onPress, color }: { label: string; on: boolean; onPress: () => void; color?: string }) {
+  return (
+    <Pressable
+      accessibilityRole="radio"
+      accessibilityState={{ selected: on }}
+      onPress={onPress}
+      style={[styles.chip, on && { backgroundColor: colors.ink }]}>
+      {color ? <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: on ? '#fff' : color }} /> : null}
+      <Text style={{ fontFamily: font.bold, fontSize: 13, color: on ? '#fff' : colors.ink }}>{label}</Text>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  card: {
+    backgroundColor: '#fff',
+    borderRadius: 18,
+    padding: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    ...shadow.card,
+  },
+  name: { fontFamily: font.bold, fontSize: 15, color: colors.ink },
+  sub: { fontFamily: font.medium, fontSize: 12, color: colors.muted },
+  balLabel: { fontFamily: font.semibold, fontSize: 11, color: colors.muted },
+  balValue: { fontFamily: font.extrabold, fontSize: 15 },
+  transferText: { fontFamily: font.bold, fontSize: 13, color: colors.ink },
+  transferAmt: { fontFamily: font.extrabold, fontSize: 15, color: colors.ink },
+  done: { backgroundColor: '#DDF5EC', borderRadius: radius.md, padding: 14, alignItems: 'center' },
+  doneText: { fontFamily: font.bold, fontSize: 14, color: '#075E4A' },
+  caps: { fontFamily: font.bold, fontSize: 11, letterSpacing: 0.8, color: colors.muted, textTransform: 'uppercase' },
+  chip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderRadius: 99,
+    minHeight: 36,
+    paddingHorizontal: 13,
+    backgroundColor: '#fff',
+    ...shadow.card,
+  },
+  listCard: { backgroundColor: '#fff', borderRadius: radius.lg, overflow: 'hidden', ...shadow.card },
+  expRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12 },
+  expTitle: { fontFamily: font.bold, fontSize: 14, color: colors.ink },
+  expAmt: { fontFamily: font.extrabold, fontSize: 14, color: colors.ink },
+});

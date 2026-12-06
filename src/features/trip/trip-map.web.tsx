@@ -1,0 +1,156 @@
+import './leaflet.css';
+
+import L from 'leaflet';
+import { useEffect, useRef } from 'react';
+import { View } from 'react-native';
+
+import { pinColors, type MapPin, type TripMapProps } from './trip-map.types';
+
+const ICONS = {
+  check:
+    '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg>',
+  heart:
+    '<svg width="14" height="14" viewBox="0 0 24 24" fill="#E8492F"><path d="M12 21s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 11c0 5.6-7 10-7 10z"/></svg>',
+  bed: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 19V6M3 14h18v5M21 19v-5a3 3 0 0 0-3-3h-7v3M7 11h.01"/></svg>',
+};
+
+function escapeHtml(s: string) {
+  return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+}
+
+function pinHtml(p: MapPin, selected: boolean, index: number) {
+  const stay = p.kind === 'stay';
+  const visited = !!p.visited_at;
+  const size = selected ? 40 : 30;
+  const bg = stay ? pinColors.stay : visited ? pinColors.visited : '#fff';
+  const bd = stay || visited ? '#fff' : pinColors.wish;
+  const radius = stay ? '10px' : '50%';
+  const icon = stay ? ICONS.bed : visited ? ICONS.check : ICONS.heart;
+  const badge = p.planCount
+    ? `<span style="position:absolute;top:0;right:0;min-width:16px;height:16px;border-radius:99px;background:#12213A;color:#fff;font:800 10px/16px system-ui;text-align:center;padding:0 3px;box-sizing:border-box">${p.planCount}</span>`
+    : '';
+  const label = selected
+    ? `<span style="position:absolute;top:46px;left:50%;transform:translateX(-50%);white-space:nowrap;background:#12213A;color:#fff;font:700 12px system-ui;padding:4px 9px;border-radius:99px;box-shadow:0 4px 12px rgba(18,33,58,.25)">${escapeHtml(p.name)}</span>`
+    : '';
+  const pulse = selected ? 'animation:vpulse 1.6s infinite;' : '';
+  return `<div class="vpin" style="position:relative;width:44px;height:44px;display:flex;align-items:center;justify-content:center;animation:vpop .45s ${index * 0.04}s both">
+    <div style="width:${size}px;height:${size}px;border-radius:${radius};background:${bg};border:3px solid ${bd};box-sizing:border-box;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 10px rgba(18,33,58,.28);transition:width .25s,height .25s;${pulse}">${icon}</div>${badge}${label}</div>`;
+}
+
+const STYLE_ID = 'vannie-map-style';
+function ensureStyles() {
+  if (document.getElementById(STYLE_ID)) return;
+  const s = document.createElement('style');
+  s.id = STYLE_ID;
+  s.textContent = `
+  @keyframes vpop { from { transform: scale(.3); opacity: 0 } to { transform: scale(1); opacity: 1 } }
+  @keyframes vpulse { 0% { box-shadow: 0 0 0 0 rgba(232,73,47,.45) } 70% { box-shadow: 0 0 0 14px rgba(232,73,47,0) } 100% { box-shadow: 0 0 0 0 rgba(232,73,47,0) } }
+  .vannie-map .leaflet-div-icon { background: none; border: 0; }
+  .vannie-map .vannie-tiles { filter: saturate(0.7) brightness(1.04) contrast(0.95); }
+  .vannie-map .leaflet-bottom.leaflet-right { margin-bottom: 84px; }
+  .vannie-map.pinmode, .vannie-map.pinmode .leaflet-interactive { cursor: crosshair !important; }
+  .vannie-map .leaflet-control-attribution { font-size: 10px; border-radius: 8px 0 0 0; }
+  .vannie-map .leaflet-control-zoom { border: 0 !important; box-shadow: 0 6px 20px rgba(18,33,58,.15) !important; border-radius: 12px !important; overflow: hidden; }
+  .vannie-map .leaflet-control-zoom a { width: 36px !important; height: 36px !important; line-height: 36px !important; color: #12213A !important; }
+  `;
+  document.head.appendChild(s);
+}
+
+/** Web map: Leaflet with OpenStreetMap tiles, softened to match the app's palette. */
+export function TripMap({ pins, selectedId, onSelect, pinMode, onPick, fallbackCenter, fitKey, inset }: TripMapProps) {
+  const hostRef = useRef<HTMLElement | null>(null);
+  const mapRef = useRef<L.Map | null>(null);
+  const layerRef = useRef<L.LayerGroup | null>(null);
+  const cb = useRef({ onSelect, onPick, pinMode });
+  useEffect(() => {
+    cb.current = { onSelect, onPick, pinMode };
+  });
+
+  // Create the map once.
+  useEffect(() => {
+    const el = hostRef.current;
+    if (!el || mapRef.current) return;
+    ensureStyles();
+    el.classList.add('vannie-map');
+    const map = L.map(el, { zoomControl: false, attributionControl: true }).setView([16, 106.5], 5);
+    L.control.zoom({ position: 'bottomright' }).addTo(map);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      className: 'vannie-tiles',
+      attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+    }).addTo(map);
+    map.on('click', (e: L.LeafletMouseEvent) => {
+      if (cb.current.pinMode) cb.current.onPick(e.latlng.lat, e.latlng.lng);
+      else cb.current.onSelect(null);
+    });
+    layerRef.current = L.layerGroup().addTo(map);
+    mapRef.current = map;
+    const ro = new ResizeObserver(() => map.invalidateSize());
+    ro.observe(el);
+    return () => {
+      ro.disconnect();
+      map.remove();
+      mapRef.current = null;
+    };
+  }, []);
+
+  useEffect(() => {
+    const el = hostRef.current;
+    el?.classList.toggle('pinmode', pinMode);
+  }, [pinMode]);
+
+  // Draw pins.
+  useEffect(() => {
+    const layer = layerRef.current;
+    if (!layer) return;
+    layer.clearLayers();
+    pins.forEach((p, i) => {
+      const sel = p.id === selectedId;
+      const m = L.marker([p.lat, p.lng], {
+        icon: L.divIcon({ html: pinHtml(p, sel, i), className: '', iconSize: [44, 44], iconAnchor: [22, 22] }),
+        zIndexOffset: sel ? 1000 : p.kind === 'stay' ? 100 : 0,
+        keyboard: true,
+        title: p.name,
+      });
+      m.on('click', (e) => {
+        L.DomEvent.stopPropagation(e);
+        cb.current.onSelect(p.id);
+      });
+      m.addTo(layer);
+    });
+  }, [pins, selectedId]);
+
+  // Fit to all pins (first load, filter changes, explicit refit).
+  const fitted = useRef(false);
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map) return;
+    if (pins.length) {
+      const b = L.latLngBounds(pins.map((p) => [p.lat, p.lng] as [number, number]));
+      map.fitBounds(b, { padding: [70, 70], maxZoom: 15, animate: fitted.current });
+      fitted.current = true;
+    } else if (fallbackCenter) {
+      map.setView([fallbackCenter.lat, fallbackCenter.lng], fallbackCenter.zoom);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fitKey, fallbackCenter]);
+
+  // Fly to the selected pin.
+  useEffect(() => {
+    const map = mapRef.current;
+    const p = pins.find((x) => x.id === selectedId);
+    if (!map || !p) return;
+    const z = Math.max(map.getZoom(), 14);
+    // Shift the target so the pin lands in the middle of the part not covered by the place card.
+    const pt = map.project([p.lat, p.lng], z).add([inset.right / 2, inset.bottom / 2]);
+    map.flyTo(map.unproject(pt, z), z, { duration: 0.6 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedId]);
+
+  return (
+    <View
+      ref={hostRef as never}
+      style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: '#E4EDE0' }}
+    />
+  );
+}
