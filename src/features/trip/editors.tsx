@@ -223,37 +223,6 @@ function ActivitySheet({ visible, editor }: { visible: boolean; editor: Extract<
           <Text style={{ fontFamily: font.semibold, fontSize: 12, color: colors.blue }}>Xem bản đồ</Text>
         </Pressable>
       ) : null}
-      {ro ? <Banner tone="blue">Bạn đang ở chế độ chỉ xem.</Banner> : null}
-      <Field
-        label="Làm gì?"
-        value={title}
-        onChangeText={setTitle}
-        placeholder="VD: Ăn lẩu gà lá é"
-        editable={!ro}
-        error={error}
-      />
-      <DayPicker value={day} onChange={ro ? () => {} : setDay} />
-      <View style={{ flexDirection: 'row', gap: 10 }}>
-        <TimeField label="Bắt đầu" value={start} onChange={ro ? () => {} : setStart} />
-        <TimeField label="Xong / quay về lúc" value={end} onChange={ro ? () => {} : setEnd} />
-      </View>
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
-        {CATEGORY_ORDER.map((k) => (
-          <CatChip key={k} cat={k} on={cat === k} onPress={() => !ro && setCat(k)} />
-        ))}
-      </ScrollView>
-      <MoneyField label="Chi phí dự kiến (cả nhóm)" value={est} onChange={ro ? () => {} : setEst} />
-      <PlacePicker value={placeId} onChange={setPlaceId} readOnly={ro} />
-      <Field
-        label="Ghi chú"
-        value={note}
-        onChangeText={setNote}
-        placeholder="Đặt bàn trước, mang áo ấm…"
-        multiline
-        editable={!ro}
-        style={{ minHeight: 64, paddingTop: 12, textAlignVertical: 'top' }}
-      />
-
       {a ? (
         <View style={styles.actualBox}>
           <View style={{ flex: 1 }}>
@@ -303,6 +272,36 @@ function ActivitySheet({ visible, editor }: { visible: boolean; editor: Extract<
           ))}
         </View>
       ) : null}
+      {ro ? <Banner tone="blue">Bạn đang ở chế độ chỉ xem.</Banner> : null}
+      <Field
+        label="Làm gì?"
+        value={title}
+        onChangeText={setTitle}
+        placeholder="VD: Ăn lẩu gà lá é"
+        editable={!ro}
+        error={error}
+      />
+      <DayPicker value={day} onChange={ro ? () => {} : setDay} />
+      <View style={{ flexDirection: 'row', gap: 10 }}>
+        <TimeField label="Bắt đầu" value={start} onChange={ro ? () => {} : setStart} />
+        <TimeField label="Xong / quay về lúc" value={end} onChange={ro ? () => {} : setEnd} />
+      </View>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+        {CATEGORY_ORDER.map((k) => (
+          <CatChip key={k} cat={k} on={cat === k} onPress={() => !ro && setCat(k)} />
+        ))}
+      </ScrollView>
+      <MoneyField label="Chi phí dự kiến (cả nhóm)" value={est} onChange={ro ? () => {} : setEst} />
+      <PlacePicker value={placeId} onChange={setPlaceId} readOnly={ro} />
+      <Field
+        label="Ghi chú"
+        value={note}
+        onChangeText={setNote}
+        placeholder="Đặt bàn trước, mang áo ấm…"
+        multiline
+        editable={!ro}
+        style={{ minHeight: 64, paddingTop: 12, textAlignVertical: 'top' }}
+      />
     </Sheet>
   );
 }
