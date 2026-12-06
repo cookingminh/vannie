@@ -10,7 +10,8 @@ import { Button, IconBubble } from './ui';
 
 /* ----------------------------------------------------------------- Toast */
 
-type Toast = { id: number; message: string; tone: 'success' | 'error' | 'info' };
+type ToastAction = { label: string; run: () => void };
+type Toast = { id: number; message: string; tone: 'success' | 'error' | 'info'; action?: ToastAction };
 type ConfirmOpts = {
   title: string;
   message: string;
@@ -19,7 +20,8 @@ type ConfirmOpts = {
   icon?: IconName;
 };
 type Ctx = {
-  toast: (message: string, tone?: Toast['tone']) => void;
+  /** With an action (such as undo) the toast stays a little longer and shows a button. */
+  toast: (message: string, tone?: Toast['tone'], action?: ToastAction) => void;
   confirm: (opts: ConfirmOpts) => Promise<boolean>;
 };
 
@@ -39,11 +41,15 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
   const resolver = useRef<((ok: boolean) => void) | null>(null);
   const nextId = useRef(1);
 
-  const toast = useCallback((message: string, tone: Toast['tone'] = 'success') => {
-    const id = nextId.current++;
-    setToasts((t) => [...t.slice(-2), { id, message, tone }]);
-    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 2800);
-  }, []);
+  const dismiss = useCallback((id: number) => setToasts((t) => t.filter((x) => x.id !== id)), []);
+  const toast = useCallback(
+    (message: string, tone: Toast['tone'] = 'success', action?: ToastAction) => {
+      const id = nextId.current++;
+      setToasts((t) => [...t.slice(-2), { id, message, tone, action }]);
+      setTimeout(() => dismiss(id), action ? 6000 : 2800);
+    },
+    [dismiss],
+  );
 
   const confirm = useCallback((opts: ConfirmOpts) => {
     setDialog(opts);
@@ -79,6 +85,18 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
               strokeWidth={2.4}
             />
             <Text style={styles.toastText}>{t.message}</Text>
+            {t.action ? (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => {
+                  dismiss(t.id);
+                  t.action!.run();
+                }}
+                hitSlop={8}
+                style={({ pressed }) => [styles.toastBtn, pressed && { opacity: 0.7 }]}>
+                <Text style={styles.toastBtnText}>{t.action.label}</Text>
+              </Pressable>
+            ) : null}
           </Animated.View>
         ))}
       </View>
@@ -133,6 +151,14 @@ const styles = StyleSheet.create({
     ...shadow.raised,
   },
   toastText: { fontFamily: font.semibold, fontSize: 14, color: '#fff', flexShrink: 1 },
+  toastBtn: {
+    marginLeft: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 99,
+    backgroundColor: '#ffffff22',
+  },
+  toastBtnText: { fontFamily: font.extrabold, fontSize: 13, color: '#FFC93C' },
   backdrop: {
     flex: 1,
     backgroundColor: 'rgba(28,24,56,0.45)',

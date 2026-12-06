@@ -495,14 +495,22 @@ function Stop({
           bd: over ? palette.coral : `${c.color}44`,
           fg: over ? palette.coralDark : c.color,
         }
-      : a.est_cost
+      : a.est_cost && status === 'past'
         ? {
-            text: `Dự kiến ${formatMoneyShort(a.est_cost)}`,
-            bg: palette.sunLight,
-            bd: palette.sunLight,
-            fg: palette.sunDark,
+            // Over and nothing logged: a gentle nudge rather than a plan figure.
+            text: `Chưa ghi · ~${formatMoneyShort(a.est_cost)}`,
+            bg: '#fff',
+            bd: palette.coral,
+            fg: palette.coralDark,
           }
-        : { text: 'Miễn phí', bg: palette.mintLight, bd: palette.mintLight, fg: palette.mintDark };
+        : a.est_cost
+          ? {
+              text: `Dự kiến ${formatMoneyShort(a.est_cost)}`,
+              bg: palette.sunLight,
+              bd: palette.sunLight,
+              fg: palette.sunDark,
+            }
+          : { text: 'Miễn phí', bg: palette.mintLight, bd: palette.mintLight, fg: palette.mintDark };
   const done = status === 'past';
   const now = status === 'now';
 

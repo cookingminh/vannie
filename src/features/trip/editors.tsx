@@ -385,7 +385,7 @@ function ExpenseSheet({ visible, editor }: { visible: boolean; editor: Extract<E
           setSaving(false);
           return setError('Chọn ít nhất một người để chia.');
         }
-        await saveExpense(t.trip.id, e?.id ?? null, {
+        const id = await saveExpense(t.trip.id, e?.id ?? null, {
           title: name,
           amount: value,
           category: cat,
@@ -396,7 +396,17 @@ function ExpenseSheet({ visible, editor }: { visible: boolean; editor: Extract<E
           activity_id: linkAct?.id ?? null,
           note: e?.note ?? null,
         });
-        toast(e ? 'Đã lưu khoản chi' : `Đã ghi ${formatMoney(value)} · ${CATEGORIES[cat].name}`);
+        if (e) toast('Đã lưu khoản chi');
+        else
+          toast(`Đã ghi ${formatMoney(value)} · ${name}`, 'success', {
+            label: 'Hoàn tác',
+            run: () => {
+              deleteExpense(id)
+                .then(() => t.reload())
+                .then(() => toast('Đã bỏ khoản vừa ghi', 'info'))
+                .catch((err) => toast(friendlyError(err), 'error'));
+            },
+          });
       }
       await t.reload();
       t.closeEditor();

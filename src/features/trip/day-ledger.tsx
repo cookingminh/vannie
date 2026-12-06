@@ -6,7 +6,7 @@ import { useFeedback } from '@/components/feedback';
 import { Icon, type IconName } from '@/components/icon';
 import { Sheet } from '@/components/sheet';
 import { Button } from '@/components/ui';
-import { saveExpense } from '@/lib/api';
+import { deleteExpense, saveExpense } from '@/lib/api';
 import { CATEGORIES, CATEGORY_ORDER, CATEGORY_VIVID as VIVID, foldVi, guessCategory } from '@/lib/categories';
 import { dayLabel, fromMin, hhmm, normalizeTime, toMin, todayISO } from '@/lib/dates';
 import { formatMoney, formatMoneyShort, friendlyError, initials, colorFor } from '@/lib/format';
@@ -298,7 +298,7 @@ function QuickLog({ day, now, stacked }: { day: string; now: number; stacked: bo
     if (time.trim() && !when) return setError('Giờ chưa đúng, gõ kiểu 9:30.');
     setSaving(true);
     try {
-      await saveExpense(t.trip.id, null, {
+      const id = await saveExpense(t.trip.id, null, {
         title: title.trim(),
         amount: value,
         category: cat,
@@ -310,7 +310,15 @@ function QuickLog({ day, now, stacked }: { day: string; now: number; stacked: bo
         note: null,
       });
       await t.reload();
-      toast(`Đã ghi ${title.trim()} · ${formatMoneyShort(value)}${when ? ` lúc ${when}` : ''}`);
+      toast(`Đã ghi ${title.trim()} · ${formatMoneyShort(value)}${when ? ` lúc ${when}` : ''}`, 'success', {
+        label: 'Hoàn tác',
+        run: () => {
+          deleteExpense(id)
+            .then(() => t.reload())
+            .then(() => toast('Đã bỏ khoản vừa ghi', 'info'))
+            .catch((err) => toast(friendlyError(err), 'error'));
+        },
+      });
       setTitle('');
       setAmount('');
       setTime('');
@@ -583,13 +591,7 @@ function ActRow({
         )}
       </Pressable>
       {xs.map((e) => (
-        <ExpenseLine
-          key={e.id}
-          e={e}
-          extra={!e.activity_id}
-          host={a.title}
-          odd={looksOff(e.amount, a.est_cost)}
-        />
+        <ExpenseLine key={e.id} e={e} extra={!e.activity_id} host={a.title} odd={looksOff(e.amount, a.est_cost)} />
       ))}
       {t.canEdit ? (
         <Pressable
