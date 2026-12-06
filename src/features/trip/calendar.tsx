@@ -699,7 +699,7 @@ function WeekView({ open }: { open: (d: string) => void }) {
         bg={palette.sunLight}
         fg={palette.sunDark}
         dot={palette.sun}
-        label="Ngày bận nhất"
+        label="Bận nhất"
         value={`${dow(busiest)} ${dayShort(busiest)}`}
         sub={`${bi.acts.length} hoạt động`}
         onPress={() => open(busiest)}

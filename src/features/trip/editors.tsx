@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import Animated, { FadeInDown, ZoomIn } from 'react-native-reanimated';
 
 import { DateField } from '@/components/date-field';
@@ -17,7 +17,7 @@ import {
   savePlace,
   setBudgets,
 } from '@/lib/api';
-import { CATEGORIES, CATEGORY_ORDER } from '@/lib/categories';
+import { CATEGORIES, CATEGORY_ORDER, guessCategory } from '@/lib/categories';
 import { dayShort, dow, fromMin, hhmm, nowMinutes, toMin, todayISO } from '@/lib/dates';
 import { formatMoney, formatMoneyShort, friendlyError, parseISODate, parseMoney } from '@/lib/format';
 import { looksOff } from '@/lib/money';
@@ -333,11 +333,13 @@ function ExpenseSheet({ visible, editor }: { visible: boolean; editor: Extract<E
   const [payer, setPayer] = useState(e?.paid_by ?? t.me);
   const [split, setSplit] = useState<string[]>(e ? e.shares.map((s) => s.user_id) : memberIds);
   const [linkAct, setLinkAct] = useState<Activity | undefined>(act);
+  const [catPicked, setCatPicked] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const value = Number(amount || '0');
   const ro = !t.canEdit;
   const est = mode === 'act' ? (linkAct?.est_cost ?? 0) : 0;
+  const narrow = useWindowDimensions().width < 700;
   const odd = mode === 'act' && looksOff(value, est) && value >= 1_000_000;
 
   function press(k: (typeof KEYS)[number]) {
@@ -424,6 +426,25 @@ function ExpenseSheet({ visible, editor }: { visible: boolean; editor: Extract<E
     }
   }
 
+  const keypad = (
+    <View style={styles.keypad}>
+      {KEYS.map((k) => (
+        <Pressable
+          key={k}
+          accessibilityRole="button"
+          accessibilityLabel={k === 'del' ? 'Xoá số' : k}
+          onPress={() => press(k)}
+          onLongPress={() => k === 'del' && setAmount('')}
+          style={({ pressed }) => [styles.key, pressed && { backgroundColor: '#E8E6F2' }]}>
+          {k === 'del' ? (
+            <Icon name="backspace" size={20} />
+          ) : (
+            <Text style={{ fontFamily: font.bold, fontSize: 18, color: colors.ink }}>{k}</Text>
+          )}
+        </Pressable>
+      ))}
+    </View>
+  );
   const each = split.length ? Math.round(value / split.length) : 0;
   const heading = e ? 'Sửa khoản chi' : editor.now ? 'Ghi chi tiêu ngay' : `Thêm khoản chi · ${dayShort(day)}`;
 
@@ -434,17 +455,21 @@ function ExpenseSheet({ visible, editor }: { visible: boolean; editor: Extract<E
       title={heading}
       footer={
         ro ? undefined : (
-          <View style={styles.footerRow}>
-            {e ? (
-              <IconButton icon="trash" label="Xoá khoản chi" color={colors.red} bg="#FFE8E1" onPress={remove} />
-            ) : null}
-            <Button
-              title={mode === 'est' ? 'Lưu khoản dự kiến' : e ? 'Lưu thay đổi' : 'Lưu khoản chi'}
-              onPress={save}
-              loading={saving}
-              disabled={!value}
-              style={{ flex: 1 }}
-            />
+          <View style={{ gap: 10 }}>
+            {/* Phones: the keypad stays in reach under the sheet, the way a calculator would. */}
+            {narrow ? keypad : null}
+            <View style={styles.footerRow}>
+              {e ? (
+                <IconButton icon="trash" label="Xoá khoản chi" color={colors.red} bg="#FFE8E1" onPress={remove} />
+              ) : null}
+              <Button
+                title={mode === 'est' ? 'Lưu khoản dự kiến' : e ? 'Lưu thay đổi' : 'Lưu khoản chi'}
+                onPress={save}
+                loading={saving}
+                disabled={!value}
+                style={{ flex: 1 }}
+              />
+            </View>
           </View>
         )
       }>
@@ -467,6 +492,12 @@ function ExpenseSheet({ visible, editor }: { visible: boolean; editor: Extract<E
         adjustsFontSizeToFit>
         {formatMoney(value)}
       </Animated.Text>
+      {!narrow && !value && !ro ? (
+        <Text
+          style={{ textAlign: 'center', marginTop: -6, fontFamily: font.medium, fontSize: 12, color: colors.muted }}>
+          Gõ số tiền trên bàn phím máy, hoặc bấm các phím số ở cuối
+        </Text>
+      ) : null}
       {odd && !ro ? (
         <Animated.View entering={FadeInDown.duration(180)} style={styles.oddBox}>
           <Icon name="alert" size={16} color={palette.sunDark} strokeWidth={2.4} />
@@ -492,13 +523,30 @@ function ExpenseSheet({ visible, editor }: { visible: boolean; editor: Extract<E
       ) : null}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
         {CATEGORY_ORDER.map((k) => (
-          <CatChip key={k} tile cat={k} on={cat === k} onPress={() => !ro && setCat(k)} />
+          <CatChip
+            key={k}
+            tile
+            cat={k}
+            on={cat === k}
+            onPress={() => {
+              if (ro) return;
+              setCat(k);
+              setCatPicked(true);
+            }}
+          />
         ))}
       </ScrollView>
       <Field
         label={mode === 'est' ? 'Dự kiến cho việc gì?' : 'Chi cho gì?'}
         value={title}
-        onChangeText={setTitle}
+        onChangeText={(v) => {
+          setTitle(v);
+          // A new, unlinked entry: let the words pick the category until the person picks one.
+          if (!e && !linkAct && !catPicked) {
+            const g = guessCategory(v);
+            if (g) setCat(g);
+          }
+        }}
         placeholder="VD: Bánh tráng nướng"
         editable={!ro}
       />
@@ -587,26 +635,7 @@ function ExpenseSheet({ visible, editor }: { visible: boolean; editor: Extract<E
           Khoản dự kiến được thêm vào lịch ngày đó (chưa xếp giờ) để so với thực tế sau này.
         </Text>
       )}
-
-      {!ro ? (
-        <View style={styles.keypad}>
-          {KEYS.map((k) => (
-            <Pressable
-              key={k}
-              accessibilityRole="button"
-              accessibilityLabel={k === 'del' ? 'Xoá số' : k}
-              onPress={() => press(k)}
-              onLongPress={() => k === 'del' && setAmount('')}
-              style={({ pressed }) => [styles.key, pressed && { backgroundColor: '#E8E6F2' }]}>
-              {k === 'del' ? (
-                <Icon name="backspace" size={20} />
-              ) : (
-                <Text style={{ fontFamily: font.bold, fontSize: 18, color: colors.ink }}>{k}</Text>
-              )}
-            </Pressable>
-          ))}
-        </View>
-      ) : null}
+      {!narrow && !ro ? keypad : null}
     </Sheet>
   );
 }
@@ -792,7 +821,13 @@ const styles = StyleSheet.create({
     backgroundColor: palette.sunLight,
   },
   oddText: { flex: 1, minWidth: 160, fontFamily: font.semibold, fontSize: 13, color: palette.sunDark, lineHeight: 18 },
-  oddFix: { paddingHorizontal: 12, height: 32, borderRadius: 99, backgroundColor: palette.sunDark, justifyContent: 'center' },
+  oddFix: {
+    paddingHorizontal: 12,
+    height: 32,
+    borderRadius: 99,
+    backgroundColor: palette.sunDark,
+    justifyContent: 'center',
+  },
   oddFixText: { fontFamily: font.extrabold, fontSize: 12, color: '#fff' },
   linkedRow: {
     flexDirection: 'row',
@@ -875,7 +910,7 @@ const styles = StyleSheet.create({
   key: {
     width: '32%',
     flexGrow: 1,
-    height: 46,
+    height: 42,
     borderRadius: 12,
     backgroundColor: colors.bg,
     alignItems: 'center',

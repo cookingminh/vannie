@@ -39,3 +39,32 @@ export function ratioBar(r: number, base: string): string {
   if (r > 0.85) return '#FFC93C';
   return base;
 }
+
+// Words people actually type when logging on the go, without diacritics so "ca phe" matches too.
+const HINTS: [Category, string[]][] = [
+  ['go', ['taxi', 'grab', 'xang', 'xe', 've may bay', 'bay ', 'tau', 'bus', 'gui xe', 'phi cau', 'be ', 'xanh sm', 'thue xe']],
+  ['stay', ['phong', 'khach san', 'homestay', 'resort', 'hostel', 'villa', 'airbnb', 'nha nghi']],
+  [
+    'eat',
+    ['an', 'com', 'pho', 'bun', 'banh', 'che', 'ca phe', 'cafe', 'coffee', 'tra', 'nuoc', 'kem', 'lau', 'nuong',
+      'bia', 'sua', 'quan', 'xoi', 'mi ', 'hai san', 'oc', 'snack', 'trai cay', 'nhau'],
+  ],
+  ['play', ['ve ', 'tour', 'vao cong', 'cong vien', 'thac', 'karaoke', 'massage', 'spa', 'bar', 'show', 'tro choi', 'cap treo', 'thue do']],
+  ['shop', ['mua', 'qua', 'dac san', 'cho ', 'sieu thi', 'ao', 'non', 'dep', 'luu niem', 'my pham']],
+];
+
+/** Lower case without Vietnamese diacritics, for forgiving search. */
+export const foldVi = (s: string) =>
+  s
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/đ/g, 'd');
+
+/** Best guess of a category from what was bought, or null when nothing fits. */
+export function guessCategory(title: string): Category | null {
+  const t = ` ${foldVi(title).replace(/[^a-z0-9]+/g, ' ').trim()} `;
+  if (t.trim().length < 2) return null;
+  for (const [cat, words] of HINTS) if (words.some((w) => t.includes(` ${w.trim()} `))) return cat;
+  return null;
+}

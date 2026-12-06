@@ -7,7 +7,7 @@ import { Icon, type IconName } from '@/components/icon';
 import { Sheet } from '@/components/sheet';
 import { Button } from '@/components/ui';
 import { saveExpense } from '@/lib/api';
-import { CATEGORIES, CATEGORY_ORDER, CATEGORY_VIVID as VIVID } from '@/lib/categories';
+import { CATEGORIES, CATEGORY_ORDER, CATEGORY_VIVID as VIVID, foldVi, guessCategory } from '@/lib/categories';
 import { dayLabel, fromMin, hhmm, normalizeTime, toMin, todayISO } from '@/lib/dates';
 import { formatMoney, formatMoneyShort, friendlyError, initials, colorFor } from '@/lib/format';
 import { distanceM, formatDistance } from '@/lib/geo';
@@ -261,9 +261,33 @@ function QuickLog({ day, now, stacked }: { day: string; now: number; stacked: bo
   const [amount, setAmount] = useState('');
   const [time, setTime] = useState('');
   const [cat, setCat] = useState<Category>('eat');
+  const [catPicked, setCatPicked] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const value = parseAmountLoose(amount);
+
+  // Things this group has logged before, to fill in with one tap.
+  const q = foldVi(title.trim());
+  const seen = new Set<string>();
+  const suggestions =
+    q.length >= 1
+      ? [...t.expenses]
+          .sort((a, b) => b.created_at.localeCompare(a.created_at))
+          .filter((e) => {
+            const k = foldVi(e.title);
+            if (seen.has(k) || k === q || !k.includes(q)) return false;
+            const est = e.activity_id ? (t.activities.find((a) => a.id === e.activity_id)?.est_cost ?? 0) : 0;
+            if (looksOff(e.amount, est)) return false;
+            seen.add(k);
+            return true;
+          })
+          .slice(0, 4)
+      : [];
+  const typeTitle = (s: string) => {
+    setTitle(s);
+    setError(null);
+    if (!catPicked) setCat(guessCategory(s) ?? 'eat');
+  };
   const when = time.trim() ? normalizeTime(time) : isToday ? fromMin(now) : null;
   const ready = !!title.trim() && !!value && (!time.trim() || !!when);
 
@@ -290,6 +314,7 @@ function QuickLog({ day, now, stacked }: { day: string; now: number; stacked: bo
       setTitle('');
       setAmount('');
       setTime('');
+      setCatPicked(false);
     } catch (e) {
       setError(friendlyError(e));
     } finally {
@@ -304,17 +329,17 @@ function QuickLog({ day, now, stacked }: { day: string; now: number; stacked: bo
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`Hạng mục: ${c.name}. Chạm để đổi`}
-        onPress={() => setCat(CATEGORY_ORDER[(CATEGORY_ORDER.indexOf(cat) + 1) % CATEGORY_ORDER.length])}
+        onPress={() => {
+          setCatPicked(true);
+          setCat(CATEGORY_ORDER[(CATEGORY_ORDER.indexOf(cat) + 1) % CATEGORY_ORDER.length]);
+        }}
         style={({ hovered }) => [styles.quickCat, { backgroundColor: vivid(cat) }, hovered && { opacity: 0.85 }]}>
         <Icon name={c.icon} size={15} color="#fff" />
       </Pressable>
       <TextInput
         accessibilityLabel="Chi cho gì"
         value={title}
-        onChangeText={(s) => {
-          setTitle(s);
-          setError(null);
-        }}
+        onChangeText={typeTitle}
         placeholder="Vừa chi gì? VD: Chè"
         placeholderTextColor="#A39C90"
         onSubmitEditing={save}
@@ -375,11 +400,37 @@ function QuickLog({ day, now, stacked }: { day: string; now: number; stacked: bo
           {restRow}
         </View>
       )}
+      {suggestions.length ? (
+        <View style={styles.suggest}>
+          {suggestions.map((e) => (
+            <Pressable
+              key={e.id}
+              accessibilityRole="button"
+              accessibilityLabel={`Điền ${e.title}`}
+              onPress={() => {
+                setTitle(e.title);
+                setCat(e.category);
+                setCatPicked(true);
+                if (!amount.trim()) setAmount(e.amount.toLocaleString('vi-VN'));
+              }}
+              style={({ hovered, pressed }) => [
+                styles.suggestChip,
+                (hovered || pressed) && { backgroundColor: CATEGORIES[e.category].bg },
+              ]}>
+              <View style={[styles.suggestDot, { backgroundColor: vivid(e.category) }]} />
+              <Text style={styles.suggestText} numberOfLines={1}>
+                {e.title}
+              </Text>
+              <Text style={styles.suggestAmt}>{formatMoneyShort(e.amount)}</Text>
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
       <Text style={[styles.quickHint, error ? { color: palette.coralDark } : null]} numberOfLines={2}>
         {error ??
           (value
             ? `${c.name} · ${formatMoney(value)} · ${when ? `lúc ${when}` : 'chưa ghi giờ'} · bạn trả, chia đều ${t.members.length} người`
-            : `Ghi nhanh: bạn trả, chia đều cả nhóm${isToday ? ', giờ là bây giờ' : ''}. Chạm biểu tượng để đổi hạng mục.`)}
+            : `Ghi nhanh: bạn trả, chia đều cả nhóm${isToday ? ', giờ là bây giờ' : ''}. Hạng mục tự đoán theo tên, chạm biểu tượng để đổi.`)}
       </Text>
     </View>
   );
@@ -914,6 +965,22 @@ function SpendSheet({
 /* ------------------------------------------------------------------ styles */
 
 const styles = StyleSheet.create({
+  suggest: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  suggestChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    height: 30,
+    maxWidth: 220,
+    paddingHorizontal: 10,
+    borderRadius: 99,
+    backgroundColor: '#fff',
+    borderWidth: 1,
+    borderColor: '#F0E2D6',
+  },
+  suggestDot: { width: 8, height: 8, borderRadius: 4 },
+  suggestText: { flexShrink: 1, fontFamily: font.bold, fontSize: 12, color: colors.ink },
+  suggestAmt: { fontFamily: font.semibold, fontSize: 11, color: colors.muted },
   oddTag: {
     flexDirection: 'row',
     alignItems: 'center',

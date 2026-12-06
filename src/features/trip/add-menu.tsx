@@ -2,7 +2,8 @@ import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { FadeIn, FadeInDown, FadeInUp } from 'react-native-reanimated';
 
 import { Icon, type IconName } from '@/components/icon';
-import { fromMin, nowMinutes } from '@/lib/dates';
+import { CATEGORIES } from '@/lib/categories';
+import { fromMin, hhmm, nowMinutes, todayISO, toMin } from '@/lib/dates';
 import { colors, font, palette } from '@/lib/theme';
 
 import { useTrip } from './trip-context';
@@ -26,8 +27,29 @@ export function AddMenu({
     onClose();
     fn();
   };
+  // Something on the plan right now: offer to log straight against it.
+  const now = nowMinutes();
+  const today = todayISO();
+  const live = t.activities.find((a) => {
+    if (a.day !== today || !a.start_time) return false;
+    const s = toMin(a.start_time)!;
+    return now >= s && now < (toMin(a.end_time) ?? s + 60);
+  });
   const items: { key: string; icon: IconName; title: string; sub: string; bg: string; fg: string; run: () => void }[] =
     [
+      ...(live
+        ? [
+            {
+              key: 'live',
+              icon: CATEGORIES[live.category].icon,
+              title: `Ghi cho ${live.title}`,
+              sub: `Đang diễn ra · ${hhmm(live.start_time)}${live.end_time ? `–${hhmm(live.end_time)}` : ''}`,
+              bg: palette.sun,
+              fg: palette.sunDark,
+              run: () => t.openEditor({ kind: 'expense', activity: live, time: fromMin(now) }),
+            },
+          ]
+        : []),
       {
         key: 'now',
         icon: 'wallet',

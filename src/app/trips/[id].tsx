@@ -1,5 +1,5 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -74,6 +74,15 @@ function TripShell() {
   const wide = width >= 900;
   const [refreshing, setRefreshing] = useState(false);
   const [mapOpen, setMapOpen] = usePref<boolean>('splitMap', true);
+
+  // Arrived from "Ghi chi tiêu" on the home screen: open the log sheet straight away.
+  const { log } = useLocalSearchParams<{ log?: string }>();
+  useEffect(() => {
+    if (log !== 'now' || !t.canEdit) return;
+    t.openEditor({ kind: 'expense', now: true });
+    router.setParams({ log: undefined });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [log]);
 
   // Coming back from "edit trip": refresh.
   const first = useRef(true);

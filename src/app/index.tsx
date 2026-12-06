@@ -278,6 +278,11 @@ export default function Home() {
           </>
         ) : trips ? (
           <>
+            {!wide && live && featured ? (
+              <Animated.View entering={FadeInDown.delay(100).duration(500)}>
+                <LiveCard trip={live} sum={sums[live.id]} me={userId} />
+              </Animated.View>
+            ) : null}
             <View style={[styles.topRow, wide && { flexDirection: 'row' }]}>
               {featured || live ? (
                 <Animated.View entering={FadeInDown.delay(120).duration(500)} style={wide ? { flex: 2 } : undefined}>
@@ -288,7 +293,7 @@ export default function Home() {
                 <View style={{ flex: 1, gap: 20, minWidth: 0 }}>
                   {live && featured ? (
                     <Animated.View entering={FadeInDown.delay(180).duration(500)}>
-                      <LiveCard trip={live} sum={sums[live.id]} />
+                      <LiveCard trip={live} sum={sums[live.id]} me={userId} />
                     </Animated.View>
                   ) : null}
                   {inviteList}
@@ -580,34 +585,69 @@ function LiveDot() {
   );
 }
 
-/** Wide screens: the ongoing trip next to the featured upcoming one. */
-function LiveCard({ trip, sum }: { trip: TripWithMembers; sum?: { spent: number; activities: number } }) {
+/** The ongoing trip: beside the featured upcoming one on wide screens, above it on phones. */
+function LiveCard({
+  trip,
+  sum,
+  me,
+}: {
+  trip: TripWithMembers;
+  sum?: { spent: number; activities: number };
+  me: string;
+}) {
+  const canLog = trip.members.find((m) => m.user_id === me)?.role !== 'viewer';
   const r = trip.budget_total ? (sum?.spent ?? 0) / trip.budget_total : 0;
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`Mở chuyến ${trip.name}`}
-      onPress={() => open(trip)}
-      style={({ pressed }) => [styles.liveCard, pressed && { transform: [{ scale: 0.985 }] }]}>
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-        <LiveDot />
-        <Text style={{ fontFamily: font.extrabold, fontSize: 13, color: '#0A5E47' }}>ĐANG ĐI</Text>
-      </View>
-      <Text style={{ fontFamily: font.display, fontSize: 20, color: colors.ink }} numberOfLines={1}>
-        {trip.name}
-      </Text>
-      <Text style={styles.muted}>
-        {tripStatusLine(trip.start_date, trip.end_date)} · {trip.members.length} người · đã chi{' '}
-        {formatMoneyShort(sum?.spent ?? 0, trip.currency)}
-        {trip.budget_total ? ` / ${formatMoneyShort(trip.budget_total, trip.currency)}` : ''}
-      </Text>
-      <BudgetBar pct={r * 100} color={r > 1 ? palette.coral : palette.mint} height={8} />
-      <View style={styles.liveNext}>
-        <Text style={{ fontFamily: font.medium, fontSize: 13, color: '#0A5E47' }}>
-          <Text style={{ fontFamily: font.extrabold }}>Mở lịch hôm nay</Text> · xem hoạt động tiếp theo và ghi chi tiêu
+    <View style={styles.liveCard}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Mở chuyến ${trip.name}`}
+        onPress={() => open(trip)}
+        style={({ pressed }) => [{ gap: 10 }, pressed && { opacity: 0.8 }]}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          <LiveDot />
+          <Text style={{ fontFamily: font.extrabold, fontSize: 13, color: '#0A5E47' }}>ĐANG ĐI</Text>
+        </View>
+        <Text style={{ fontFamily: font.display, fontSize: 20, color: colors.ink }} numberOfLines={1}>
+          {trip.name}
         </Text>
+        <Text style={styles.muted}>
+          {tripStatusLine(trip.start_date, trip.end_date)} · {trip.members.length} người · đã chi{' '}
+          {formatMoneyShort(sum?.spent ?? 0, trip.currency)}
+          {trip.budget_total ? ` / ${formatMoneyShort(trip.budget_total, trip.currency)}` : ''}
+        </Text>
+        <BudgetBar pct={r * 100} color={r > 1 ? palette.coral : palette.mint} height={8} />
+      </Pressable>
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => open(trip, 'calendar')}
+          style={({ hovered, pressed }) => [
+            styles.liveBtn,
+            hovered && { backgroundColor: '#C9F0E2' },
+            pressed && { transform: [{ scale: 0.97 }] },
+          ]}>
+          <Icon name="calendar" size={15} color="#0A5E47" strokeWidth={2.4} />
+          <Text style={[styles.liveBtnText, { color: '#0A5E47' }]}>Lịch hôm nay</Text>
+        </Pressable>
+        {canLog ? (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() =>
+              router.push({ pathname: '/trips/[id]', params: { id: trip.id, tab: 'calendar', log: 'now' } })
+            }
+            style={({ hovered, pressed }) => [
+              styles.liveBtn,
+              { backgroundColor: palette.coral },
+              hovered && { backgroundColor: '#F25A39' },
+              pressed && { transform: [{ scale: 0.97 }] },
+            ]}>
+            <Icon name="wallet" size={15} color="#fff" strokeWidth={2.4} />
+            <Text style={[styles.liveBtnText, { color: '#fff' }]}>Ghi chi tiêu</Text>
+          </Pressable>
+        ) : null}
       </View>
-    </Pressable>
+    </View>
   );
 }
 
@@ -695,8 +735,16 @@ function tripMeta(trip: TripWithMembers, sum?: { spent: number }) {
 
 function BudgetBar({ pct, color, height = 6 }: { pct: number; color: string; height?: number }) {
   return (
-    <View style={{ height, borderRadius: 99, backgroundColor: colors.line, overflow: 'hidden', flex: 1 }}>
-      <View style={{ width: `${pct}%`, height: '100%', borderRadius: 99, backgroundColor: color }} />
+    <View
+      style={{
+        height,
+        borderRadius: 99,
+        backgroundColor: colors.line,
+        overflow: 'hidden',
+        flexGrow: 1,
+        flexShrink: 1,
+      }}>
+      <View style={{ width: `${Math.min(100, pct)}%`, height: '100%', borderRadius: 99, backgroundColor: color }} />
     </View>
   );
 }
@@ -935,6 +983,17 @@ const styles = StyleSheet.create({
   liveDot: { position: 'absolute', width: 8, height: 8, borderRadius: 4, backgroundColor: palette.mint },
 
   liveCard: { backgroundColor: '#fff', borderRadius: 28, padding: 22, gap: 12, ...shadow.card },
+  liveBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    height: 42,
+    borderRadius: 14,
+    backgroundColor: '#DCF7EE',
+  },
+  liveBtnText: { fontFamily: font.extrabold, fontSize: 14 },
   liveNext: { backgroundColor: palette.mintLight, borderRadius: 16, paddingVertical: 10, paddingHorizontal: 12 },
 
   invite: { backgroundColor: palette.sunLight, borderRadius: 22, padding: 14, gap: 12 },
