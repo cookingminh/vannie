@@ -10,7 +10,8 @@ A group trip planner. One codebase runs on **web, iOS and Android** (Expo + Reac
 - **Overview** (`Tổng quan`): spent vs. budget card, today's plan, a smart tip (e.g. which category is over budget), counters, and per-category cards that expand into estimated → actual rows for each linked activity.
 - **Budgets by category** (go, stay, eat, play, shop, other). The first time, budgets are prefilled from the itinerary's estimates. The trip total follows the sum.
 - **Calendar** (`Lịch`):
-  - **Day**: an hour grid with start and return times, overlapping activities side by side, a "now" line, untimed items, and the day's estimate vs. spent.
+  - **Journey** (`Hành trình`, the default): the whole trip as one vertical story. A route strip shows past days, today and what's left (tap a day to jump to it). Each day is a chapter with its stops on a rail: time and duration, category, place (tap to see it on the map), a photo of the place, the cost (planned or spent), and the leg to the next stop (distance, walk or ride time, free time, or a warning when the timing is tight). The stop happening right now pulses; past days fold up while the trip is running.
+  - **Day**: an hour grid with start and return times, overlapping activities side by side, travel legs in the gaps between stops, a "now" line, untimed items, and the day's estimate vs. spent. The day pills show a dot per activity, coloured by category.
   - **Week**: 7 columns of coloured blocks.
   - **Month**: a heat grid of estimated cost per day.
   - Tap an empty hour to add an activity there. Each activity has a category, estimated cost, place and note, and shows what was actually spent on it.
@@ -20,7 +21,9 @@ A group trip planner. One codebase runs on **web, iOS and Android** (Expo + Reac
   - Tap "Đã trả" to record a payment, and undo it from the history.
   - Expenses are listed by day and can be filtered by category or "mine".
 - **Map** (`Bản đồ`):
-  - Pins show places you want to visit, places you visited, and stays. Filter them, search places (OpenStreetMap Nominatim), or drop a pin by tapping the map.
+  - Pins show places you want to visit, places you visited, and stays. Filter them by type.
+  - Search as you type (OpenStreetMap Nominatim, biased to the area on screen), or explore what's around with one tap: food, cafés, hotels, sights, markets in the current view, sorted by distance from your stay. Results show as numbered pins and a list with each place's type and distance.
+  - Pick a result (or tap "Ghim" and then anywhere on the map: the address is looked up for you) to get a preview card. Save it in one tap as "want to go" or as a stay, or open the full form to rename it and add a note first. Places already on the trip are recognised instead of duplicated.
   - Each place card shows the plans scheduled there, linked to the calendar, and has a "plan something here" button.
   - Mark a place as visited (with the time) and add photos. Photos open in a full-screen viewer.
 - **Realtime**: changes by other members show up live (Supabase Realtime).

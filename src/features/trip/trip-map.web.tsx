@@ -4,7 +4,7 @@ import L from 'leaflet';
 import { useEffect, useRef } from 'react';
 import { View } from 'react-native';
 
-import { pinColors, type MapPin, type TripMapProps } from './trip-map.types';
+import { pinColors, type MapPin, type MapPreview, type TripMapProps } from './trip-map.types';
 
 const ICONS = {
   check:
@@ -37,12 +37,29 @@ function pinHtml(p: MapPin, selected: boolean, index: number) {
     <div style="width:${size}px;height:${size}px;border-radius:${radius};background:${bg};border:3px solid ${bd};box-sizing:border-box;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 10px rgba(28,24,56,.28);transition:width .25s,height .25s;${pulse}">${icon}</div>${badge}${label}</div>`;
 }
 
+function previewHtml(p: MapPreview, selected: boolean) {
+  const c = pinColors.preview;
+  const label = selected
+    ? `<span style="position:absolute;top:40px;left:50%;transform:translateX(-50%);white-space:nowrap;background:${c};color:#fff;font:700 12px system-ui;padding:4px 9px;border-radius:99px;box-shadow:0 4px 12px rgba(255,107,74,.35)">${escapeHtml(p.name)}</span>`
+    : '';
+  if (p.n == null) {
+    // Dropped pin: a teardrop marker standing on the point.
+    return `<div style="position:relative;width:44px;height:44px;animation:vdrop .45s cubic-bezier(.2,.9,.3,1.3) both">
+      <svg width="34" height="42" viewBox="0 0 34 42" style="position:absolute;left:5px;top:-20px;filter:drop-shadow(0 4px 6px rgba(28,24,56,.3))"><path d="M17 41C17 41 32 26 32 16A15 15 0 0 0 2 16C2 26 17 41 17 41Z" fill="${c}" stroke="#fff" stroke-width="3"/><circle cx="17" cy="16" r="5" fill="#fff"/></svg>
+      <span style="position:absolute;left:18px;top:19px;width:8px;height:8px;border-radius:50%;background:rgba(28,24,56,.25)"></span>${label}</div>`;
+  }
+  const size = selected ? 34 : 26;
+  return `<div style="position:relative;width:44px;height:44px;display:flex;align-items:center;justify-content:center;animation:vpop .35s both">
+    <div style="width:${size}px;height:${size}px;border-radius:50%;background:${selected ? c : '#fff'};border:2.5px solid ${c};box-sizing:border-box;display:flex;align-items:center;justify-content:center;color:${selected ? '#fff' : c};font:800 12px system-ui;box-shadow:0 3px 8px rgba(28,24,56,.22);transition:all .2s">${p.n}</div>${label}</div>`;
+}
+
 const STYLE_ID = 'vannie-map-style';
 function ensureStyles() {
   if (document.getElementById(STYLE_ID)) return;
   const s = document.createElement('style');
   s.id = STYLE_ID;
   s.textContent = `
+  @keyframes vdrop { from { transform: translateY(-24px); opacity: 0 } to { transform: none; opacity: 1 } }
   @keyframes vpop { from { transform: scale(.3); opacity: 0 } to { transform: scale(1); opacity: 1 } }
   @keyframes vpulse { 0% { box-shadow: 0 0 0 0 rgba(232,73,47,.45) } 70% { box-shadow: 0 0 0 14px rgba(232,73,47,0) } 100% { box-shadow: 0 0 0 0 rgba(232,73,47,0) } }
   .vannie-map .leaflet-div-icon { background: none; border: 0; }
@@ -57,13 +74,27 @@ function ensureStyles() {
 }
 
 /** Web map: Leaflet with OpenStreetMap tiles, softened to match the app's palette. */
-export function TripMap({ pins, selectedId, onSelect, pinMode, onPick, fallbackCenter, fitKey, inset }: TripMapProps) {
+export function TripMap({
+  pins,
+  selectedId,
+  onSelect,
+  pinMode,
+  onPick,
+  fallbackCenter,
+  fitKey,
+  inset,
+  previews,
+  previewId,
+  onPreview,
+  onViewChange,
+}: TripMapProps) {
   const hostRef = useRef<HTMLElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const layerRef = useRef<L.LayerGroup | null>(null);
-  const cb = useRef({ onSelect, onPick, pinMode });
+  const previewLayerRef = useRef<L.LayerGroup | null>(null);
+  const cb = useRef({ onSelect, onPick, pinMode, onPreview, onViewChange });
   useEffect(() => {
-    cb.current = { onSelect, onPick, pinMode };
+    cb.current = { onSelect, onPick, pinMode, onPreview, onViewChange };
   });
 
   // Create the map once.
@@ -84,6 +115,11 @@ export function TripMap({ pins, selectedId, onSelect, pinMode, onPick, fallbackC
       else cb.current.onSelect(null);
     });
     layerRef.current = L.layerGroup().addTo(map);
+    previewLayerRef.current = L.layerGroup().addTo(map);
+    map.on('moveend', () => {
+      const b = map.getBounds();
+      cb.current.onViewChange?.([b.getWest(), b.getSouth(), b.getEast(), b.getNorth()]);
+    });
     mapRef.current = map;
     const ro = new ResizeObserver(() => map.invalidateSize());
     ro.observe(el);
@@ -119,6 +155,52 @@ export function TripMap({ pins, selectedId, onSelect, pinMode, onPick, fallbackC
       m.addTo(layer);
     });
   }, [pins, selectedId]);
+
+  // Draw unsaved previews (search results, dropped pin) above the saved pins.
+  useEffect(() => {
+    const layer = previewLayerRef.current;
+    if (!layer) return;
+    layer.clearLayers();
+    previews.forEach((p) => {
+      const sel = p.id === previewId;
+      const m = L.marker([p.lat, p.lng], {
+        icon: L.divIcon({ html: previewHtml(p, sel), className: '', iconSize: [44, 44], iconAnchor: [22, 22] }),
+        zIndexOffset: sel ? 3000 : 2000,
+        keyboard: true,
+        title: p.name,
+      });
+      m.on('click', (e) => {
+        L.DomEvent.stopPropagation(e);
+        cb.current.onPreview(p.id);
+      });
+      m.addTo(layer);
+    });
+  }, [previews, previewId]);
+
+  // Show all search results at once when a new set arrives.
+  const previewKey = previews
+    .filter((p) => p.n != null)
+    .map((p) => p.id)
+    .join(',');
+  useEffect(() => {
+    const map = mapRef.current;
+    const list = previews.filter((p) => p.n != null);
+    if (!map || !list.length) return;
+    const b = L.latLngBounds(list.map((p) => [p.lat, p.lng] as [number, number]));
+    map.fitBounds(b, { paddingTopLeft: [60, 200], paddingBottomRight: [60 + inset.right, 120], maxZoom: 16 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [previewKey]);
+
+  // Fly to the chosen preview.
+  useEffect(() => {
+    const map = mapRef.current;
+    const p = previews.find((x) => x.id === previewId);
+    if (!map || !p) return;
+    const z = Math.max(map.getZoom(), 15);
+    const pt = map.project([p.lat, p.lng], z).add([inset.right / 2, inset.bottom / 2]);
+    map.flyTo(map.unproject(pt, z), z, { duration: 0.6 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [previewId]);
 
   // Fit to all pins (first load, filter changes, explicit refit).
   const fitted = useRef(false);

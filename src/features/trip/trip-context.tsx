@@ -12,13 +12,13 @@ import { useAuth } from '@/lib/auth';
 import { daysBetween, todayISO } from '@/lib/dates';
 import { friendlyError } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
-import type { Activity, Category, Expense, Place, TripInvite, TripMember, TripRole } from '@/lib/types';
+import type { Activity, Category, Expense, Place, PlaceKind, TripInvite, TripMember, TripRole } from '@/lib/types';
 
 /** What the shared editor sheets can open with. */
 export type Editor = (
   | { kind: 'activity'; activity?: Activity; day?: string; placeId?: string; start?: string }
   | { kind: 'expense'; expense?: Expense; activity?: Activity; day?: string; planned?: boolean }
-  | { kind: 'place'; place?: Place; lat?: number; lng?: number; name?: string; address?: string }
+  | { kind: 'place'; place?: Place; lat?: number; lng?: number; name?: string; address?: string; placeKind?: PlaceKind }
   | { kind: 'budget' }
 ) & { seq?: number };
 

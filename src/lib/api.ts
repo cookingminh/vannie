@@ -341,25 +341,114 @@ export async function deletePlacePhoto(photo: PlacePhoto) {
 }
 
 /** Free-text place search (OpenStreetMap Nominatim). */
-export type GeoResult = { name: string; address: string; lat: number; lng: number };
+export type GeoResult = {
+  id: string;
+  name: string;
+  address: string;
+  lat: number;
+  lng: number;
+  /** Short Vietnamese label such as "Cà phê" or "Chỗ ở"; empty when unknown. */
+  type: string;
+  /** Suggested pin kind: hotels and the like become "stay". */
+  kind: 'spot' | 'stay';
+};
 
-export async function searchPlaces(query: string, near?: { lat: number; lng: number }): Promise<GeoResult[]> {
-  const params = new URLSearchParams({ q: query, format: 'jsonv2', limit: '6', 'accept-language': 'vi' });
-  if (near) {
-    const d = 0.6;
-    params.set('viewbox', `${near.lng - d},${near.lat + d},${near.lng + d},${near.lat - d}`);
+type NominatimRow = {
+  place_id: number;
+  name?: string;
+  display_name: string;
+  lat: string;
+  lon: string;
+  category?: string;
+  type?: string;
+};
+
+const STAY_TYPES = new Set(['hotel', 'guest_house', 'hostel', 'motel', 'apartment', 'chalet', 'resort', 'camp_site']);
+const TYPE_LABELS: Record<string, string> = {
+  cafe: 'Cà phê',
+  restaurant: 'Quán ăn',
+  fast_food: 'Quán ăn',
+  food_court: 'Quán ăn',
+  bar: 'Quán bar',
+  pub: 'Quán bar',
+  ice_cream: 'Kem',
+  marketplace: 'Chợ',
+  attraction: 'Tham quan',
+  viewpoint: 'Ngắm cảnh',
+  museum: 'Bảo tàng',
+  gallery: 'Triển lãm',
+  zoo: 'Vườn thú',
+  theme_park: 'Khu vui chơi',
+  park: 'Công viên',
+  waterfall: 'Thác',
+  peak: 'Đỉnh núi',
+  beach: 'Bãi biển',
+  place_of_worship: 'Chùa, nhà thờ',
+  station: 'Nhà ga',
+  aerodrome: 'Sân bay',
+  bus_station: 'Bến xe',
+};
+
+function toGeo(r: NominatimRow): GeoResult {
+  const parts = r.display_name.split(',').map((x) => x.trim());
+  const stay = STAY_TYPES.has(r.type ?? '');
+  return {
+    id: String(r.place_id),
+    name: r.name || parts[0],
+    address: parts.slice(1, 4).join(', '),
+    lat: Number(r.lat),
+    lng: Number(r.lon),
+    type: stay ? 'Chỗ ở' : (TYPE_LABELS[r.type ?? ''] ?? (r.category === 'shop' ? 'Cửa hàng' : '')),
+    kind: stay ? 'stay' : 'spot',
+  };
+}
+
+/**
+ * Place search (OpenStreetMap Nominatim). `box` is [west, south, east, north]; with `bounded`
+ * only results inside it are returned, which makes keyword searches like "cafe" work as "cafes here".
+ */
+export async function searchPlaces(
+  query: string,
+  opts: { near?: { lat: number; lng: number }; box?: [number, number, number, number]; bounded?: boolean } = {},
+): Promise<GeoResult[]> {
+  const params = new URLSearchParams({ q: query, format: 'jsonv2', limit: '8', 'accept-language': 'vi' });
+  const box =
+    opts.box ??
+    (opts.near
+      ? ([opts.near.lng - 0.6, opts.near.lat - 0.6, opts.near.lng + 0.6, opts.near.lat + 0.6] as const)
+      : null);
+  if (box) {
+    params.set('viewbox', `${box[0]},${box[3]},${box[2]},${box[1]}`);
+    if (opts.bounded) params.set('bounded', '1');
   }
   const res = await fetch(`https://nominatim.openstreetmap.org/search?${params}`, {
     headers: { Accept: 'application/json' },
   });
   if (!res.ok) throw new Error('Không tìm được địa điểm, thử lại sau.');
-  const data = (await res.json()) as { name?: string; display_name: string; lat: string; lon: string }[];
-  return data.map((r) => ({
-    name: r.name || r.display_name.split(',')[0],
-    address: r.display_name.split(',').slice(1, 4).join(',').trim(),
-    lat: Number(r.lat),
-    lng: Number(r.lon),
-  }));
+  return ((await res.json()) as NominatimRow[]).map(toGeo);
+}
+
+/** Name and address for a point the user dropped on the map. */
+export async function reversePlace(lat: number, lng: number): Promise<{ name: string; address: string } | null> {
+  const params = new URLSearchParams({
+    lat: String(lat),
+    lon: String(lng),
+    format: 'jsonv2',
+    zoom: '18',
+    'accept-language': 'vi',
+  });
+  try {
+    const res = await fetch(`https://nominatim.openstreetmap.org/reverse?${params}`, {
+      headers: { Accept: 'application/json' },
+    });
+    if (!res.ok) return null;
+    const r = (await res.json()) as NominatimRow & { error?: string };
+    if (r.error) return null;
+    const g = toGeo(r);
+    return { name: r.name || g.address.split(',')[0] || 'Điểm đã ghim', address: g.address };
+  } catch {
+    return null;
+  }
 }
 
 /** Spent total and activity count per trip, for the home screen cards. */

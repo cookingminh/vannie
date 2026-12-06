@@ -568,7 +568,7 @@ function PlaceSheet({ visible, editor }: { visible: boolean; editor: Extract<Edi
   const { toast, confirm } = useFeedback();
   const p: Place | undefined = editor.place;
   const [name, setName] = useState(p?.name ?? editor.name ?? '');
-  const [kind, setKind] = useState<PlaceKind>(p?.kind ?? 'spot');
+  const [kind, setKind] = useState<PlaceKind>(p?.kind ?? editor.placeKind ?? 'spot');
   const [note, setNote] = useState(p?.note ?? '');
   const [address, setAddress] = useState(p?.address ?? editor.address ?? '');
   const [error, setError] = useState<string | null>(null);

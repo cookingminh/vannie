@@ -386,7 +386,7 @@ export function Segmented<V extends string>({
             onPress={() => onChange(o.value)}
             style={[styles.segmentItem, on && styles.segmentOn]}>
             {o.icon ? <Icon name={o.icon} size={15} color={on ? colors.ink : colors.muted} /> : null}
-            <Text style={{ fontFamily: font.bold, fontSize: 13, color: on ? colors.ink : colors.muted }}>
+            <Text numberOfLines={1} style={{ fontFamily: font.bold, fontSize: 13, color: on ? colors.ink : colors.muted }}>
               {o.label}
             </Text>
           </Pressable>
@@ -611,7 +611,8 @@ const styles = StyleSheet.create({
   },
   segment: { flexDirection: 'row', backgroundColor: '#ECEAF5', borderRadius: 12, padding: 3, gap: 3 },
   segmentItem: {
-    flex: 1,
+    flexGrow: 1,
+    flexBasis: 'auto',
     minHeight: 40,
     borderRadius: 10,
     flexDirection: 'row',

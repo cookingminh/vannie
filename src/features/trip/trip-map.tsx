@@ -8,7 +8,20 @@ import { font } from '@/lib/theme';
 import { pinColors, type MapPin, type TripMapProps } from './trip-map.types';
 
 /** Native map: Apple Maps on iOS, Google Maps on Android (react-native-maps). Web: trip-map.web.tsx */
-export function TripMap({ pins, selectedId, onSelect, pinMode, onPick, fallbackCenter, fitKey, inset }: TripMapProps) {
+export function TripMap({
+  pins,
+  selectedId,
+  onSelect,
+  pinMode,
+  onPick,
+  fallbackCenter,
+  fitKey,
+  inset,
+  previews,
+  previewId,
+  onPreview,
+  onViewChange,
+}: TripMapProps) {
   const ref = useRef<MapView>(null);
 
   useEffect(() => {
@@ -35,12 +48,45 @@ export function TripMap({ pins, selectedId, onSelect, pinMode, onPick, fallbackC
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedId]);
 
+  useEffect(() => {
+    const p = previews.find((x) => x.id === previewId);
+    const shift = inset.bottom ? 0.006 : 0;
+    if (p)
+      ref.current?.animateToRegion(
+        { latitude: p.lat - shift, longitude: p.lng, latitudeDelta: 0.02, longitudeDelta: 0.02 },
+        500,
+      );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [previewId]);
+
+  const previewKey = previews
+    .filter((p) => p.n != null)
+    .map((p) => p.id)
+    .join(',');
+  useEffect(() => {
+    const list = previews.filter((p) => p.n != null);
+    if (list.length)
+      ref.current?.fitToCoordinates(
+        list.map((p) => ({ latitude: p.lat, longitude: p.lng })),
+        { edgePadding: { top: 220, right: 60, bottom: 160, left: 60 }, animated: true },
+      );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [previewKey]);
+
   return (
     <MapView
       ref={ref}
       style={StyleSheet.absoluteFill}
       initialRegion={regionFor(fallbackCenter ?? { lat: 16, lng: 106.5, zoom: 5 })}
       showsPointsOfInterests={false}
+      onRegionChangeComplete={(r) =>
+        onViewChange?.([
+          r.longitude - r.longitudeDelta / 2,
+          r.latitude - r.latitudeDelta / 2,
+          r.longitude + r.longitudeDelta / 2,
+          r.latitude + r.latitudeDelta / 2,
+        ])
+      }
       onPress={(e) => {
         if (pinMode) onPick(e.nativeEvent.coordinate.latitude, e.nativeEvent.coordinate.longitude);
         else onSelect(null);
@@ -58,6 +104,34 @@ export function TripMap({ pins, selectedId, onSelect, pinMode, onPick, fallbackC
           <Pin p={p} selected={p.id === selectedId} />
         </Marker>
       ))}
+      {previews.map((p) => {
+        const sel = p.id === previewId;
+        return (
+          <Marker
+            key={`pv-${p.id}-${sel}`}
+            coordinate={{ latitude: p.lat, longitude: p.lng }}
+            onPress={(e) => {
+              e.stopPropagation();
+              onPreview(p.id);
+            }}
+            tracksViewChanges={false}
+            zIndex={sel ? 3000 : 2000}
+            title={p.name}>
+            <View
+              style={[
+                styles.preview,
+                sel && { width: 34, height: 34, backgroundColor: pinColors.preview },
+                p.n == null && { backgroundColor: pinColors.preview },
+              ]}>
+              {p.n != null ? (
+                <Text style={[styles.previewText, sel && { color: '#fff' }]}>{p.n}</Text>
+              ) : (
+                <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: '#fff' }} />
+              )}
+            </View>
+          </Marker>
+        );
+      })}
     </MapView>
   );
 }
@@ -114,4 +188,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: 3,
   },
   badgeText: { color: '#fff', fontFamily: font.extrabold, fontSize: 10 },
+  preview: {
+    width: 26,
+    height: 26,
+    borderRadius: 17,
+    backgroundColor: '#fff',
+    borderWidth: 2.5,
+    borderColor: pinColors.preview,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  previewText: { color: pinColors.preview, fontFamily: font.extrabold, fontSize: 12 },
 });

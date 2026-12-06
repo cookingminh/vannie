@@ -9,13 +9,15 @@ import { SuitcaseArt } from '@/components/illustrations';
 import { CATEGORIES, CATEGORY_ORDER, ratioBar, ratioTone } from '@/lib/categories';
 import { addDays, dayLabel, dayShort, dow, fromMin, hhmm, monthLabel, nowMinutes, toMin, todayISO } from '@/lib/dates';
 import { formatMoney, formatMoneyShort, parseISODate, toISODate } from '@/lib/format';
+import { distanceM, formatDistance } from '@/lib/geo';
 import { colors, font, radius } from '@/lib/theme';
 import type { Activity } from '@/lib/types';
 
 import { Bar, DashedButton, PageTitle, StatBox } from './bits';
+import { JourneyView } from './journey';
 import { activitiesOn, useTrip } from './trip-context';
 
-type View_ = 'day' | 'week' | 'month';
+type View_ = 'journey' | 'day' | 'week' | 'month';
 
 const PX = 56; // px per hour in day view
 const PXW = 26; // px per hour in week view
@@ -23,7 +25,7 @@ const GUTTER = 50;
 
 export function CalendarTab() {
   const t = useTrip();
-  const [view, setView] = useState<View_>('day');
+  const [view, setView] = useState<View_>('journey');
   const [day, setDay] = useState<string | null>(t.calendarDay);
 
   if (t.days.length === 0 || !day) {
@@ -55,11 +57,12 @@ export function CalendarTab() {
       <PageTitle
         title="Lịch trình"
         right={
-          <View style={{ width: 210 }}>
+          <View style={{ width: 360, maxWidth: '100%' }}>
             <Segmented
               value={view}
               onChange={setView}
               options={[
+                { value: 'journey', label: 'Hành trình' },
                 { value: 'day', label: 'Ngày' },
                 { value: 'week', label: 'Tuần' },
                 { value: 'month', label: 'Tháng' },
@@ -68,7 +71,14 @@ export function CalendarTab() {
           </View>
         }
       />
-      {view === 'day' ? (
+      {view === 'journey' ? (
+        <JourneyView
+          onOpenDay={(d) => {
+            setDay(d);
+            setView('day');
+          }}
+        />
+      ) : view === 'day' ? (
         <DayView day={day} setDay={setDay} />
       ) : view === 'week' ? (
         <WeekView
@@ -164,7 +174,7 @@ function blockLook(a: Activity, actual: number | undefined) {
     c,
     done,
     border: done ? 'solid' : 'dashed',
-    bg: done ? c.bg : '#FFFDF5',
+    bg: done ? c.bg : '#fff',
     pill: done
       ? `Đã chi ${formatMoneyShort(actual)}`
       : a.est_cost
@@ -219,6 +229,16 @@ function DayView({ day, setDay }: { day: string; setDay: (d: string) => void }) 
               </Text>
               <Text style={[styles.pillNum, on && { color: '#fff' }]}>{parseISODate(d).getDate()}</Text>
               <Text style={[styles.pillEst, on && { color: '#fff' }]}>{formatMoneyShort(stats(d).est)}</Text>
+              <View style={styles.pillDots}>
+                {activitiesOn(t.activities, d)
+                  .slice(0, 6)
+                  .map((a) => (
+                    <View
+                      key={a.id}
+                      style={[styles.pillDot, { backgroundColor: on ? '#fff' : CATEGORIES[a.category].color }]}
+                    />
+                  ))}
+              </View>
             </Pressable>
           );
         })}
@@ -236,7 +256,7 @@ function DayView({ day, setDay }: { day: string; setDay: (d: string) => void }) 
           </Text>
         </View>
         <View style={{ flexDirection: 'row', gap: 8 }}>
-          <StatBox label="Ước tính ngày" value={formatMoneyShort(s.est)} />
+          <StatBox label="Dự kiến" value={formatMoneyShort(s.est)} />
           <StatBox label="Đã chi" value={formatMoneyShort(s.act)} />
           <StatBox label="Đi · về" value={s.span} grow={1.7} />
         </View>
@@ -292,6 +312,29 @@ function DayView({ day, setDay }: { day: string; setDay: (d: string) => void }) 
               <View style={styles.hourLine} />
             </Pressable>
           ))}
+          {width > 0
+            ? timed.slice(1).map((b, i) => {
+                const a = timed[i];
+                const pa = a.place_id ? t.places.find((p) => p.id === a.place_id) : undefined;
+                const pb = b.place_id ? t.places.find((p) => p.id === b.place_id) : undefined;
+                const end = toMin(a.end_time) ?? (toMin(a.start_time) ?? 0) + 60;
+                const gap = (toMin(b.start_time) ?? 0) - end;
+                if (!pa || !pb || pa.id === pb.id || gap < 40) return null;
+                const m = distanceM(pa, pb) * 1.3;
+                const mins = m < 900 ? Math.max(2, Math.round(m / 80)) : Math.round(m / 420) + 3;
+                return (
+                  <View
+                    key={`leg${b.id}`}
+                    pointerEvents="none"
+                    style={[styles.gapLeg, { top: ((end + gap / 2 - h0 * 60) * PX) / 60 - 11 }]}>
+                    <Icon name={m < 900 ? 'walk' : 'catGo'} size={12} color={colors.muted} />
+                    <Text style={styles.gapLegText}>
+                      {formatDistance(m / 1.3)} · {mins} phút {m < 900 ? 'đi bộ' : 'đi xe'}
+                    </Text>
+                  </View>
+                );
+              })
+            : null}
           {showNow ? (
             <View pointerEvents="none" style={[styles.nowLine, { top: ((nowMin - h0 * 60) * PX) / 60 }]}>
               <Animated.View entering={ZoomIn} style={styles.nowDot} />
@@ -307,6 +350,8 @@ function DayView({ day, setDay }: { day: string; setDay: (d: string) => void }) 
                 const look = blockLook(a, t.actualByActivity.get(a.id));
                 const h = Math.max(42, ((en - st) * PX) / 60 - 3);
                 const place = placeName(a.place_id);
+                const ended = day < today || (day === today && nowMin >= en);
+                const live = day === today && nowMin >= st && nowMin < en;
                 return (
                   <Animated.View
                     key={a.id}
@@ -325,17 +370,22 @@ function DayView({ day, setDay }: { day: string; setDay: (d: string) => void }) 
                       style={({ pressed }) => [
                         styles.block,
                         {
-                          borderColor: look.c.color,
+                          borderColor: `${look.c.color}66`,
                           borderStyle: look.border,
                           backgroundColor: look.bg,
                           opacity: pressed ? 0.85 : 1,
                         },
+                        live && styles.blockLive,
                       ]}>
+                      <View style={[styles.stripe, { backgroundColor: look.c.color }]} />
                       <View
                         style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 6, alignItems: 'center' }}>
-                        <Text style={[styles.blockRange, { color: look.c.color }]} numberOfLines={1}>
-                          {hhmm(a.start_time)}–{a.end_time ? hhmm(a.end_time) : '?'}
-                        </Text>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, flexShrink: 1 }}>
+                          <Icon name={ended ? 'check' : look.c.icon} size={13} color={look.c.color} strokeWidth={ended ? 3 : 2} />
+                          <Text style={[styles.blockRange, { color: look.c.color }]} numberOfLines={1}>
+                            {hhmm(a.start_time)}–{a.end_time ? hhmm(a.end_time) : '?'}
+                          </Text>
+                        </View>
                         {h > 48 || ln.n === 1 ? <Pill look={look} /> : null}
                       </View>
                       <Text style={styles.blockTitleCol} numberOfLines={1}>
@@ -343,7 +393,8 @@ function DayView({ day, setDay }: { day: string; setDay: (d: string) => void }) 
                       </Text>
                       {h > 62 && (a.note || place) ? (
                         <Text style={styles.blockNote} numberOfLines={h > 90 ? 2 : 1}>
-                          {place ? `📍 ${place}${a.note ? ' · ' : ''}` : ''}
+                          {place ? <Text style={{ color: colors.accent, fontFamily: font.semibold }}>{place}</Text> : null}
+                          {place && a.note ? ' · ' : ''}
                           {a.note}
                         </Text>
                       ) : null}
@@ -670,7 +721,7 @@ const styles = StyleSheet.create({
     marginTop: -8,
   },
   hourLine: { flex: 1, height: 1, backgroundColor: '#E8E6F2' },
-  nowLine: { position: 'absolute', left: GUTTER - 6, right: 0, height: 2, backgroundColor: colors.accent, zIndex: 5 },
+  nowLine: { position: 'absolute', left: GUTTER - 6, right: 0, height: 2, backgroundColor: '#FF6B4A', zIndex: 5 },
   nowDot: {
     position: 'absolute',
     left: -5,
@@ -678,21 +729,45 @@ const styles = StyleSheet.create({
     width: 10,
     height: 10,
     borderRadius: 5,
-    backgroundColor: colors.accent,
+    backgroundColor: '#FF6B4A',
   },
   nowText: {
     position: 'absolute',
     right: 0,
-    top: -18,
+    top: -9,
     fontFamily: font.extrabold,
     fontSize: 10,
-    color: '#C2391C',
+    lineHeight: 18,
+    color: '#fff',
+    backgroundColor: '#FF6B4A',
+    borderRadius: 99,
+    paddingHorizontal: 8,
+    overflow: 'hidden',
   },
+  pillDots: { flexDirection: 'row', gap: 3, marginTop: 4, minHeight: 5 },
+  pillDot: { width: 5, height: 5, borderRadius: 3 },
+  stripe: { position: 'absolute', left: 0, top: 0, bottom: 0, width: 4 },
+  blockLive: { borderColor: '#FF6B4A', borderWidth: 2, borderStyle: 'solid' },
+  gapLeg: {
+    position: 'absolute',
+    left: GUTTER + 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 5,
+    backgroundColor: '#fff',
+    borderRadius: 99,
+    paddingHorizontal: 9,
+    height: 22,
+    borderWidth: 1,
+    borderColor: colors.line,
+  },
+  gapLegText: { fontFamily: font.semibold, fontSize: 11, color: colors.muted },
   block: {
     flex: 1,
-    borderWidth: 2,
+    borderWidth: 1.5,
     borderRadius: 12,
-    paddingHorizontal: 9,
+    paddingLeft: 12,
+    paddingRight: 9,
     paddingVertical: 4,
     overflow: 'hidden',
     gap: 1,

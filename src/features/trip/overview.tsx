@@ -251,11 +251,21 @@ export function OverviewTab() {
                         {!t.budgetByCategory[c.k] && t.estByCategory[c.k] ? ' (theo lịch)' : ''}
                       </Text>
                     </View>
-                    <Text style={{ fontFamily: font.extrabold, fontSize: 14, color: ratioTone(c.r) }}>
-                      {c.plan ? `${Math.round(c.r * 100)}%` : '—'}
-                    </Text>
+                    {c.plan ? (
+                      <Text style={{ fontFamily: font.extrabold, fontSize: 14, color: ratioTone(c.r) }}>
+                        {Math.round(c.r * 100)}%
+                      </Text>
+                    ) : (
+                      <View style={styles.noBudget}>
+                        <Text style={styles.noBudgetText}>Ngoài ngân sách</Text>
+                      </View>
+                    )}
                   </View>
-                  <Bar pct={c.r * 100} color={ratioBar(c.r, info.color)} delay={120 + i * 60} />
+                  <Bar
+                    pct={c.plan ? c.r * 100 : 100}
+                    color={c.plan ? ratioBar(c.r, info.color) : '#D6D3E6'}
+                    delay={120 + i * 60}
+                  />
                   {isOpen ? (
                     <Animated.View entering={FadeInDown.duration(260)} style={styles.catOpen}>
                       <View style={{ flexDirection: 'row', gap: 8 }}>
@@ -384,6 +394,8 @@ function buildInsight(
 }
 
 const styles = StyleSheet.create({
+  noBudget: { backgroundColor: '#ECEAF5', borderRadius: 99, paddingHorizontal: 8 },
+  noBudgetText: { fontFamily: font.bold, fontSize: 11, lineHeight: 18, color: '#5C5A78' },
   head: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   navy: {
     backgroundColor: palette.purple,

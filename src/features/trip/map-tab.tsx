@@ -17,9 +17,18 @@ import Animated, { FadeIn, FadeInDown, FadeOut, SlideInDown, SlideInRight, ZoomI
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useFeedback } from '@/components/feedback';
-import { Icon } from '@/components/icon';
+import { Icon, type IconName } from '@/components/icon';
 import { Button, IconButton } from '@/components/ui';
-import { deletePlacePhoto, searchPlaces, setPlaceVisited, uploadPlacePhoto, type GeoResult } from '@/lib/api';
+import {
+  deletePlacePhoto,
+  reversePlace,
+  savePlace,
+  searchPlaces,
+  setPlaceVisited,
+  uploadPlacePhoto,
+  type GeoResult,
+} from '@/lib/api';
+import { distanceM, formatDistance } from '@/lib/geo';
 import { CATEGORIES } from '@/lib/categories';
 import { dayShort, dow, hhmm, whenLabel } from '@/lib/dates';
 import { formatMoney, formatMoneyShort, friendlyError } from '@/lib/format';
@@ -28,7 +37,7 @@ import type { PlacePhoto } from '@/lib/types';
 
 import { useTrip } from './trip-context';
 import { TripMap } from './trip-map';
-import type { MapPin } from './trip-map.types';
+import type { MapPin, MapPreview } from './trip-map.types';
 
 type Filter = 'all' | 'visited' | 'wish' | 'stay' | 'planned';
 
@@ -39,6 +48,17 @@ const FILTERS: { key: Filter; label: string }[] = [
   { key: 'stay', label: 'Chỗ ở' },
   { key: 'planned', label: 'Có kế hoạch' },
 ];
+
+const EXPLORE: { label: string; q: string; icon: IconName }[] = [
+  { label: 'Quán ăn', q: 'restaurant', icon: 'catEat' },
+  { label: 'Cà phê', q: 'cafe', icon: 'coffee' },
+  { label: 'Khách sạn', q: 'hotel', icon: 'catStay' },
+  { label: 'Tham quan', q: 'attraction', icon: 'camera2' },
+  { label: 'Chợ', q: 'market', icon: 'catShop' },
+];
+
+/** Within this distance a search result counts as a place that is already pinned. */
+const SAME_PLACE_M = 80;
 
 const geoCache = new Map<string, { lat: number; lng: number; zoom: number } | null>();
 
@@ -55,7 +75,12 @@ export function MapTab() {
   const [fitKey, setFitKey] = useState(0);
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<GeoResult[] | null>(null);
+  const [resultsLabel, setResultsLabel] = useState('');
+  const [listOpen, setListOpen] = useState(false);
+  const [draft, setDraft] = useState<GeoResult | null>(null);
   const [searching, setSearching] = useState(false);
+  const view = useRef<[number, number, number, number] | null>(null);
+  const searchSeq = useRef(0);
   const [fallback, setFallback] = useState(geoCache.get(t.trip.id) ?? null);
 
   // "Show on map" requests from other tabs and sheets.
@@ -72,7 +97,7 @@ export function MapTab() {
   // No pins yet: centre on the trip's destination.
   useEffect(() => {
     if (t.places.length || !t.trip.destination || geoCache.has(t.trip.id)) return;
-    searchPlaces(t.trip.destination)
+    searchPlaces(t.trip.destination, {})
       .then((r) => {
         const c = r[0] ? { lat: r[0].lat, lng: r[0].lng, zoom: 12 } : null;
         geoCache.set(t.trip.id, c);
@@ -125,20 +150,83 @@ export function MapTab() {
   const stays = all.filter((p) => p.kind === 'stay').length;
   const near = selected ?? all[0] ?? (fallback ? { lat: fallback.lat, lng: fallback.lng } : undefined);
 
-  async function runSearch() {
-    if (!query.trim()) return;
+  // Where distances are measured from: the first place to stay, else the trip's centre.
+  const home = all.find((p) => p.kind === 'stay') ?? null;
+  const ref = home ?? near ?? null;
+
+  async function runSearch(q: string, explore?: { label: string }) {
+    const seq = ++searchSeq.current;
     setSearching(true);
+    setListOpen(true);
     try {
-      setResults(await searchPlaces(query.trim(), near ? { lat: near.lat, lng: near.lng } : undefined));
+      const box = view.current ?? undefined;
+      const r = await searchPlaces(q, {
+        near: near ? { lat: near.lat, lng: near.lng } : undefined,
+        box,
+        // Keyword searches ("cafe") only make sense inside the area on screen.
+        bounded: !!explore && !!box,
+      });
+      if (seq !== searchSeq.current) return;
+      // "Cafes here": nearest first. Name searches keep the search engine's relevance order.
+      setResults(explore && ref ? [...r].sort((a, b) => distanceM(ref, a) - distanceM(ref, b)) : r);
+      setResultsLabel(explore ? `${explore.label} trong khu vực này` : `Kết quả cho “${q}”`);
+      setDraft(null);
+      setSelectedId(null);
     } catch (e) {
-      toast(friendlyError(e), 'error');
+      if (seq === searchSeq.current) toast(friendlyError(e), 'error');
     } finally {
-      setSearching(false);
+      if (seq === searchSeq.current) setSearching(false);
     }
   }
 
+  // Search as you type.
+  useEffect(() => {
+    const q = query.trim();
+    if (q.length < 2) return;
+    const id = setTimeout(() => runSearch(q), 550);
+    return () => clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [query]);
+
+  function clearSearch() {
+    searchSeq.current++;
+    setQuery('');
+    setResults(null);
+    setDraft(null);
+    setListOpen(false);
+    setSearching(false);
+  }
+
+  function pickResult(r: GeoResult) {
+    setDraft(r);
+    setSelectedId(null);
+    setListOpen(false);
+  }
+
+  function dropPin(lat: number, lng: number) {
+    setPinMode(false);
+    setSelectedId(null);
+    setListOpen(false);
+    const d: GeoResult = { id: 'drop', name: 'Điểm bạn chọn', address: '', lat, lng, type: '', kind: 'spot' };
+    setDraft(d);
+    reversePlace(lat, lng).then((r) =>
+      setDraft((cur) =>
+        cur && cur.id === 'drop' && cur.lat === lat && cur.lng === lng
+          ? { ...cur, name: r?.name ?? 'Điểm bạn chọn', address: r?.address ?? '' }
+          : cur,
+      ),
+    );
+  }
+
+  const existingNear = (g: { lat: number; lng: number }) => all.find((p) => distanceM(p, g) <= SAME_PLACE_M) ?? null;
+
+  const previews: MapPreview[] = [
+    ...(results ?? []).map((r, i) => ({ id: r.id, lat: r.lat, lng: r.lng, name: r.name, n: i + 1 })),
+    ...(draft?.id === 'drop' ? [{ id: 'drop', lat: draft.lat, lng: draft.lng, name: draft.name, n: null }] : []),
+  ];
+
   // Phone: keep the map visible above the place card by tucking away search and filters.
-  const compactTop = !wide && !!selected;
+  const compactTop = !wide && (!!selected || !!draft);
   const title = `Bản đồ ${(t.trip.destination ?? t.trip.name).split(',')[0]}`;
 
   return (
@@ -146,23 +234,33 @@ export function MapTab() {
       <TripMap
         pins={pins}
         selectedId={selectedId}
-        onSelect={setSelectedId}
+        onSelect={(id) => {
+          setSelectedId(id);
+          setDraft(null);
+          setListOpen(false);
+        }}
         pinMode={pinMode}
-        onPick={(lat, lng) => {
-          setPinMode(false);
-          t.openEditor({ kind: 'place', lat, lng });
+        onPick={dropPin}
+        previews={previews}
+        previewId={draft?.id ?? null}
+        onPreview={(id) => {
+          const r = results?.find((x) => x.id === id);
+          if (r) pickResult(r);
+        }}
+        onViewChange={(b) => {
+          view.current = b;
         }}
         fallbackCenter={fallback}
         fitKey={fitKey}
         inset={{
-          right: wide && selectedId ? 400 : 0,
+          right: wide && (selectedId || draft) ? 400 : 0,
           // Phone: the place card covers up to 55% at the bottom, the header card ~80px at the top.
-          bottom: !wide && selectedId ? mapH * 0.55 - 80 : 0,
+          bottom: !wide && selectedId ? mapH * 0.55 - 80 : !wide && draft ? mapH * 0.4 - 80 : 0,
         }}
       />
 
       {/* Top overlay */}
-      <View pointerEvents="box-none" style={[styles.top, wide && { right: 412 }]}>
+      <View pointerEvents="box-none" style={[styles.top, wide && { right: undefined, width: 420 }]}>
         <Animated.View entering={FadeInDown.duration(300)} style={styles.headCard}>
           <View style={{ flex: 1, minWidth: 0 }}>
             <Text style={styles.headTitle} numberOfLines={1}>
@@ -178,6 +276,8 @@ export function MapTab() {
               onPress={() => {
                 setPinMode((v) => !v);
                 setSelectedId(null);
+                setDraft(null);
+                setListOpen(false);
               }}
               style={[styles.pinBtn, pinMode && { backgroundColor: colors.accent }]}>
               <Icon name={pinMode ? 'x' : 'plus'} size={16} color={pinMode ? '#fff' : colors.ink} strokeWidth={2.4} />
@@ -187,67 +287,129 @@ export function MapTab() {
         </Animated.View>
 
         {t.canEdit && !compactTop ? (
-          <View style={styles.search}>
-            <Icon name="search" size={18} color={colors.muted} />
+          <View style={[styles.search, listOpen && styles.searchOpen]}>
+            <Icon name="search" size={18} color={listOpen ? colors.accent : colors.muted} />
             <TextInput
               value={query}
               onChangeText={(v) => {
                 setQuery(v);
-                if (!v) setResults(null);
+                setListOpen(true);
+                if (!v.trim()) {
+                  setResults(null);
+                  setDraft(null);
+                }
               }}
-              onSubmitEditing={runSearch}
+              onFocus={() => setListOpen(true)}
+              onSubmitEditing={() => query.trim() && runSearch(query.trim())}
               returnKeyType="search"
-              placeholder="Tìm quán, khách sạn, điểm đến để ghim…"
+              placeholder="Tìm quán, khách sạn, điểm đến…"
               placeholderTextColor="#8E8BA8"
               accessibilityLabel="Tìm địa điểm"
               style={[styles.searchInput, Platform.OS === 'web' && ({ outlineStyle: 'none' } as object)]}
             />
-            {searching ? <ActivityIndicator size="small" color={colors.ink} /> : null}
-            {query && !searching ? (
-              <Pressable accessibilityLabel="Tìm" onPress={runSearch} style={styles.searchGo}>
-                <Icon name="arrowRight" size={16} color="#fff" strokeWidth={2.4} />
+            {searching ? <ActivityIndicator size="small" color={colors.accent} /> : null}
+            {(query || results) && !searching ? (
+              <Pressable accessibilityLabel="Xoá tìm kiếm" onPress={clearSearch} hitSlop={8} style={styles.searchClear}>
+                <Icon name="x" size={14} color={colors.muted} strokeWidth={2.6} />
               </Pressable>
             ) : null}
           </View>
         ) : null}
-        {results ? (
-          <Animated.View entering={FadeInDown.duration(200)} style={styles.results}>
-            {results.length === 0 ? (
-              <Text style={[styles.headSub, { padding: 12 }]}>
-                Không thấy kết quả. Thử tên khác hoặc ghim trên bản đồ.
-              </Text>
+        {t.canEdit && listOpen && !compactTop ? (
+          <Animated.View entering={FadeInDown.duration(180)} style={styles.results}>
+            {!results && !query.trim() ? (
+              <View style={{ padding: 12, gap: 10 }}>
+                <Text style={styles.resultsHead}>Khám phá trong khu vực đang xem</Text>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                  {EXPLORE.map((e) => (
+                    <Pressable
+                      key={e.q}
+                      accessibilityRole="button"
+                      onPress={() => runSearch(e.q, e)}
+                      style={({ pressed }) => [styles.exploreChip, pressed && { backgroundColor: '#E4DEFF' }]}>
+                      <Icon name={e.icon} size={15} color={colors.accent} />
+                      <Text style={styles.exploreText}>{e.label}</Text>
+                    </Pressable>
+                  ))}
+                </View>
+                <Text style={[styles.headSub, { lineHeight: 18 }]}>
+                  Hoặc gõ tên chỗ cần tìm. Mẹo: bấm “Ghim” rồi chạm lên bản đồ để thả ghim ở bất kỳ đâu.
+                </Text>
+              </View>
+            ) : results ? (
+              <>
+                <View style={styles.resultsTop}>
+                  <Text style={styles.resultsHead} numberOfLines={1}>
+                    {resultsLabel}
+                  </Text>
+                  <Pressable accessibilityRole="button" onPress={() => setListOpen(false)} hitSlop={8}>
+                    <Text style={styles.resultsHide}>{results.length ? 'Xem trên bản đồ' : 'Đóng'}</Text>
+                  </Pressable>
+                </View>
+                {results.length === 0 ? (
+                  <Text style={[styles.headSub, { paddingHorizontal: 12, paddingBottom: 12, lineHeight: 18 }]}>
+                    Không thấy kết quả. Thử tên khác, kéo bản đồ sang khu khác, hoặc bấm “Ghim” để tự thả ghim.
+                  </Text>
+                ) : (
+                  <ScrollView style={{ maxHeight: wide ? 360 : 300 }} keyboardShouldPersistTaps="handled">
+                    {results.map((r, i) => {
+                      const ex = existingNear(r);
+                      return (
+                        <Pressable
+                          key={r.id}
+                          accessibilityRole="button"
+                          onPress={() => pickResult(r)}
+                          style={({ pressed }) => [
+                            styles.resultRow,
+                            styles.resultBorder,
+                            pressed && { backgroundColor: colors.bg },
+                          ]}>
+                          <View style={styles.resultNum}>
+                            <Text style={styles.resultNumText}>{i + 1}</Text>
+                          </View>
+                          <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
+                            <Text style={styles.resultName} numberOfLines={1}>
+                              {r.name}
+                            </Text>
+                            <Text style={styles.headSub} numberOfLines={1}>
+                              {[
+                                r.type,
+                                ref
+                                  ? `cách ${home ? home.name : 'trung tâm'} ${formatDistance(distanceM(ref, r))}`
+                                  : null,
+                              ]
+                                .filter(Boolean)
+                                .join(' · ') || r.address}
+                            </Text>
+                          </View>
+                          {ex ? (
+                            <View style={styles.pinnedTag}>
+                              <Icon name="check" size={12} color={colors.green} strokeWidth={3} />
+                              <Text style={styles.pinnedText}>Đã ghim</Text>
+                            </View>
+                          ) : (
+                            <Icon name="chevronRight" size={18} color={colors.muted} />
+                          )}
+                        </Pressable>
+                      );
+                    })}
+                  </ScrollView>
+                )}
+              </>
             ) : (
-              results.map((r, i) => (
-                <Pressable
-                  key={`${r.lat},${r.lng},${i}`}
-                  accessibilityRole="button"
-                  onPress={() => {
-                    setResults(null);
-                    setQuery('');
-                    t.openEditor({ kind: 'place', lat: r.lat, lng: r.lng, name: r.name, address: r.address });
-                  }}
-                  style={({ pressed }) => [
-                    styles.resultRow,
-                    i > 0 && styles.resultBorder,
-                    pressed && { backgroundColor: colors.bg },
-                  ]}>
-                  <Icon name="mapPin" size={18} color={colors.accent} />
-                  <View style={{ flex: 1, minWidth: 0 }}>
-                    <Text style={styles.resultName} numberOfLines={1}>
-                      {r.name}
-                    </Text>
-                    <Text style={styles.headSub} numberOfLines={1}>
-                      {r.address}
-                    </Text>
-                  </View>
-                  <Icon name="plus" size={18} color={colors.blue} />
-                </Pressable>
-              ))
+              <Text style={[styles.headSub, { padding: 12 }]}>Đang tìm…</Text>
             )}
           </Animated.View>
         ) : null}
 
-        {compactTop ? null : (
+        {listOpen && t.canEdit && !compactTop ? null : results && results.length && !draft && !compactTop ? (
+          <Pressable accessibilityRole="button" onPress={() => setListOpen(true)} style={styles.resultsPill}>
+            <Icon name="list" size={14} color={colors.accent} />
+            <Text style={styles.resultsPillText}>{results.length} kết quả · xem danh sách</Text>
+          </Pressable>
+        ) : null}
+
+        {compactTop || (listOpen && t.canEdit) ? null : (
           <ScrollView
             horizontal
             showsHorizontalScrollIndicator={false}
@@ -274,8 +436,26 @@ export function MapTab() {
         ) : null}
       </View>
 
-      {/* Bottom: selected place, or the list of places */}
-      {selected ? (
+      {/* Bottom: unsaved place, selected place, or the list of places */}
+      {draft ? (
+        <DraftCard
+          key={draft.id + draft.name}
+          draft={draft}
+          wide={wide}
+          bottomInset={insets.bottom}
+          existing={existingNear(draft)}
+          from={ref ? { name: home ? home.name : 'trung tâm', m: distanceM(ref, draft) } : null}
+          onClose={() => setDraft(null)}
+          onShowExisting={(id) => {
+            setDraft(null);
+            setSelectedId(id);
+          }}
+          onSaved={(id) => {
+            clearSearch();
+            setSelectedId(id);
+          }}
+        />
+      ) : selected ? (
         <PlaceCard
           key={selected.id}
           pin={selected}
@@ -283,7 +463,7 @@ export function MapTab() {
           bottomInset={insets.bottom}
           onClose={() => setSelectedId(null)}
         />
-      ) : all.length && !pinMode ? (
+      ) : all.length && !pinMode && !(listOpen && t.canEdit) ? (
         <View pointerEvents="box-none" style={[styles.carouselWrap, wide && { right: 0 }]}>
           <ScrollView
             horizontal
@@ -338,6 +518,159 @@ export function MapTab() {
         </Animated.View>
       ) : null}
     </View>
+  );
+}
+
+/* ------------------------------------------------------------------ unsaved place */
+
+function DraftCard({
+  draft,
+  wide,
+  bottomInset,
+  existing,
+  from,
+  onClose,
+  onShowExisting,
+  onSaved,
+}: {
+  draft: GeoResult;
+  wide: boolean;
+  bottomInset: number;
+  existing: MapPin | null;
+  from: { name: string; m: number } | null;
+  onClose: () => void;
+  onShowExisting: (id: string) => void;
+  onSaved: (id: string) => void;
+}) {
+  const t = useTrip();
+  const { toast } = useFeedback();
+  const [saving, setSaving] = useState<null | 'spot' | 'stay'>(null);
+  const dropped = draft.id === 'drop';
+
+  async function pin(kind: 'spot' | 'stay') {
+    setSaving(kind);
+    try {
+      const id = await savePlace(t.trip.id, null, {
+        name: draft.name,
+        kind,
+        lat: draft.lat,
+        lng: draft.lng,
+        address: draft.address || null,
+        note: null,
+      });
+      await t.reload();
+      toast(kind === 'stay' ? `Đã thêm chỗ ở “${draft.name}”` : `Đã ghim “${draft.name}”`);
+      onSaved(id);
+    } catch (e) {
+      toast(friendlyError(e), 'error');
+      setSaving(null);
+    }
+  }
+
+  const content = (
+    <View style={{ gap: 12, padding: 16, paddingBottom: 16 + (wide ? 0 : bottomInset) }}>
+      <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 10 }}>
+        <View style={{ flex: 1, minWidth: 0, gap: 6 }}>
+          <View style={[styles.tag, { backgroundColor: '#FFE8E1' }]}>
+            <Icon name={dropped ? 'mapPin' : 'search'} size={12} color="#A42E14" strokeWidth={2.6} />
+            <Text style={[styles.tagText, { color: '#A42E14' }]}>
+              {dropped ? 'Điểm bạn chọn' : draft.type || 'Kết quả tìm kiếm'}
+            </Text>
+          </View>
+          <Text style={styles.cardTitle} numberOfLines={2}>
+            {draft.name}
+          </Text>
+          {draft.address ? (
+            <Text style={styles.headSub} numberOfLines={2}>
+              {draft.address}
+            </Text>
+          ) : dropped ? (
+            <Text style={styles.headSub}>Đang tìm địa chỉ…</Text>
+          ) : null}
+          {from ? (
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Icon name="route" size={14} color={colors.accent} />
+              <Text style={[styles.headSub, { color: colors.ink, fontFamily: font.semibold }]}>
+                Cách {from.name} {formatDistance(from.m)}
+              </Text>
+            </View>
+          ) : null}
+        </View>
+        <IconButton icon="x" label="Đóng" size={36} bg={colors.bg} onPress={onClose} />
+      </View>
+
+      {existing ? (
+        <View style={styles.existing}>
+          <Icon name="check" size={16} color={colors.green} strokeWidth={2.8} />
+          <Text style={[styles.headSub, { flex: 1, color: '#0A5E47' }]}>
+            Đã có trên bản đồ: <Text style={{ fontFamily: font.bold }}>{existing.name}</Text>
+          </Text>
+          <Button title="Xem" size="sm" kind="secondary" onPress={() => onShowExisting(existing.id)} />
+        </View>
+      ) : t.canEdit ? (
+        <>
+          <Text style={styles.cardLabel}>Ghim vào chuyến đi như…</Text>
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            {(
+              [
+                ['spot', 'Muốn đến', 'heart', '#FFE8E1', '#C2391C'],
+                ['stay', 'Chỗ ở', 'catStay', '#EEEBFF', '#4326D9'],
+              ] as const
+            ).map(([k, label, icon, bg, fg]) => {
+              const suggested = draft.kind === k;
+              return (
+                <Pressable
+                  key={k}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Ghim là ${label}`}
+                  disabled={!!saving}
+                  onPress={() => pin(k)}
+                  style={({ pressed }) => [
+                    styles.pinChoice,
+                    { backgroundColor: bg, borderColor: suggested ? fg : 'transparent' },
+                    pressed && { transform: [{ scale: 0.97 }] },
+                  ]}>
+                  {saving === k ? (
+                    <ActivityIndicator color={fg} />
+                  ) : (
+                    <Icon name={icon} size={20} color={fg} strokeWidth={2.4} />
+                  )}
+                  <Text style={[styles.pinChoiceText, { color: fg }]}>{label}</Text>
+                  {suggested ? <Text style={[styles.pinChoiceHint, { color: fg }]}>Gợi ý</Text> : null}
+                </Pressable>
+              );
+            })}
+          </View>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() =>
+              t.openEditor({
+                kind: 'place',
+                lat: draft.lat,
+                lng: draft.lng,
+                name: draft.name,
+                address: draft.address,
+                placeKind: draft.kind,
+              })
+            }
+            style={{ alignSelf: 'center', paddingVertical: 4 }}>
+            <Text style={styles.linkText}>Sửa tên, thêm ghi chú trước khi ghim</Text>
+          </Pressable>
+        </>
+      ) : (
+        <Text style={styles.headSub}>Bạn đang ở chế độ chỉ xem nên không ghim được.</Text>
+      )}
+    </View>
+  );
+
+  return wide ? (
+    <Animated.View entering={SlideInRight.springify().damping(22)} style={styles.sidePanel}>
+      {content}
+    </Animated.View>
+  ) : (
+    <Animated.View entering={SlideInDown.springify().damping(22)} style={styles.bottomCard}>
+      {content}
+    </Animated.View>
   );
 }
 
@@ -688,7 +1021,89 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  results: { backgroundColor: '#fff', borderRadius: 14, overflow: 'hidden', ...shadow.raised },
+  searchOpen: { boxShadow: '0 0 0 2px #5B3DF5, 0 6px 18px rgba(28,24,56,0.12)' },
+  searchClear: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: colors.bg,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  results: { backgroundColor: '#fff', borderRadius: 16, overflow: 'hidden', ...shadow.raised },
+  resultsTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingTop: 12,
+    paddingBottom: 8,
+  },
+  resultsHead: { fontFamily: font.extrabold, fontSize: 12, color: colors.muted, letterSpacing: 0.3, flexShrink: 1 },
+  resultsHide: { fontFamily: font.bold, fontSize: 13, color: colors.accent },
+  resultNum: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    borderWidth: 2,
+    borderColor: '#FF6B4A',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  resultNumText: { fontFamily: font.extrabold, fontSize: 12, color: '#FF6B4A' },
+  pinnedTag: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: '#DCF7EE',
+    borderRadius: 99,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  pinnedText: { fontFamily: font.bold, fontSize: 11, color: '#0A5E47' },
+  exploreChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#EEEBFF',
+    borderRadius: 99,
+    paddingHorizontal: 12,
+    minHeight: 36,
+  },
+  exploreText: { fontFamily: font.bold, fontSize: 13, color: '#4326D9' },
+  resultsPill: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#fff',
+    borderRadius: 99,
+    paddingHorizontal: 12,
+    minHeight: 34,
+    boxShadow: '0 4px 14px rgba(28,24,56,0.10)',
+  },
+  resultsPillText: { fontFamily: font.bold, fontSize: 12, color: colors.ink },
+  existing: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    backgroundColor: '#DCF7EE',
+    borderRadius: 14,
+    padding: 10,
+  },
+  cardLabel: { fontFamily: font.bold, fontSize: 13, color: colors.muted },
+  linkText: { fontFamily: font.bold, fontSize: 13, color: colors.accent },
+  pinChoice: {
+    flex: 1,
+    borderRadius: 18,
+    borderWidth: 2,
+    paddingVertical: 14,
+    alignItems: 'center',
+    gap: 4,
+  },
+  pinChoiceText: { fontFamily: font.extrabold, fontSize: 14 },
+  pinChoiceHint: { fontFamily: font.semibold, fontSize: 11, opacity: 0.8 },
   resultRow: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12 },
   resultBorder: { borderTopWidth: 1, borderTopColor: colors.line },
   resultName: { fontFamily: font.bold, fontSize: 14, color: colors.ink },
@@ -746,14 +1161,23 @@ const styles = StyleSheet.create({
     position: 'absolute',
     top: 12,
     right: 12,
-    bottom: 12,
+    maxHeight: '96%',
     width: 388,
+    overflow: 'hidden',
     backgroundColor: '#fff',
     borderRadius: radius.xl,
     boxShadow: '0 12px 32px rgba(28,24,56,0.22)',
   },
   cardTitle: { fontFamily: font.extrabold, fontSize: 18, color: colors.ink },
-  tag: { alignSelf: 'flex-start', borderRadius: 99, paddingHorizontal: 10, paddingVertical: 4 },
+  tag: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    borderRadius: 99,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+  },
   tagText: { fontFamily: font.bold, fontSize: 12 },
   note: { fontFamily: font.medium, fontSize: 13, color: colors.muted, lineHeight: 19 },
   plan: { borderRadius: 14, paddingHorizontal: 12, paddingVertical: 10, gap: 2 },
