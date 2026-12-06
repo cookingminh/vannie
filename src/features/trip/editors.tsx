@@ -116,6 +116,23 @@ function defaultDay(days: string[]): string {
 
 /* ------------------------------------------------------------------ activity */
 
+/** Free stretches of at least an hour between 07:00 and 22:00, named by part of day. */
+function gaps(busy: { s: number; e: number }[]) {
+  const out: { s: number; e: number; label: string }[] = [];
+  let cur = 7 * 60;
+  const push = (from: number, to: number) => {
+    if (to - from < 60) return;
+    const label = from < 11 * 60 ? 'Sáng' : from < 13 * 60 + 30 ? 'Trưa' : from < 18 * 60 ? 'Chiều' : 'Tối';
+    out.push({ s: Math.ceil(from / 15) * 15, e: to, label });
+  };
+  for (const b of busy) {
+    push(cur, b.s);
+    cur = Math.max(cur, b.e);
+  }
+  push(cur, 22 * 60);
+  return out.slice(0, 5);
+}
+
 function ActivitySheet({ visible, editor }: { visible: boolean; editor: Extract<Editor, { kind: 'activity' }> }) {
   const t = useTrip();
   const { toast, confirm } = useFeedback();
@@ -139,6 +156,30 @@ function ActivitySheet({ visible, editor }: { visible: boolean; editor: Extract<
   const actual = a ? t.actualByActivity.get(a.id) : undefined;
   const linked = a ? t.expenses.filter((e) => e.activity_id === a.id) : [];
   const ro = !t.canEdit;
+  const [catPicked, setCatPicked] = useState(!!a || !!presetPlace);
+  // The rest of that day's plan, to warn about clashes and offer free slots.
+  const sameDay = t.activities
+    .filter((x) => x.day === day && x.id !== a?.id && x.start_time)
+    .map((x) => {
+      const s0 = toMin(x.start_time)!;
+      return { act: x, s: s0, e: Math.max(toMin(x.end_time) ?? s0 + 60, s0 + 15) };
+    })
+    .sort((p, q) => p.s - q.s);
+  const sMin = toMin(start);
+  const eMin = sMin != null ? Math.max(toMin(end) ?? sMin + 60, sMin + 15) : null;
+  const clash = sMin != null && eMin != null ? sameDay.find((x) => sMin < x.e && x.s < eMin) : undefined;
+  const freeSlots = sMin == null && !ro ? gaps(sameDay) : [];
+
+  // Moving the start keeps the length the person already set.
+  function moveStart(v: string) {
+    const from = toMin(start);
+    const to = toMin(end);
+    const next = toMin(v);
+    setStart(v);
+    if (from != null && to != null && next != null && to > from) {
+      setEnd(fromMin(Math.min(next + (to - from), 23 * 60 + 59)));
+    }
+  }
 
   async function save() {
     setError(null);
@@ -276,19 +317,71 @@ function ActivitySheet({ visible, editor }: { visible: boolean; editor: Extract<
       <Field
         label="Làm gì?"
         value={title}
-        onChangeText={setTitle}
+        onChangeText={(v) => {
+          setTitle(v);
+          if (!catPicked) {
+            const g = guessCategory(v);
+            if (g) setCat(g);
+          }
+        }}
         placeholder="VD: Ăn lẩu gà lá é"
         editable={!ro}
         error={error}
       />
       <DayPicker value={day} onChange={ro ? () => {} : setDay} />
       <View style={{ flexDirection: 'row', gap: 10 }}>
-        <TimeField label="Bắt đầu" value={start} onChange={ro ? () => {} : setStart} />
+        <TimeField label="Bắt đầu" value={start} onChange={ro ? () => {} : moveStart} />
         <TimeField label="Xong / quay về lúc" value={end} onChange={ro ? () => {} : setEnd} />
       </View>
+      {clash && !ro ? (
+        <View style={styles.oddBox}>
+          <Icon name="alert" size={15} color={palette.sunDark} />
+          <Text style={styles.oddText}>
+            Trùng giờ với “{clash.act.title}” ({hhmm(clash.act.start_time)}
+            {clash.act.end_time ? `–${hhmm(clash.act.end_time)}` : ''}). Vẫn lưu được, lịch sẽ xếp hai việc song song.
+          </Text>
+        </View>
+      ) : null}
+      {freeSlots.length ? (
+        <View style={{ gap: 6 }}>
+          <SmallLabel>
+            {sameDay.length ? `Giờ còn trống ${dow(day)} ${dayShort(day)}` : 'Chọn nhanh một buổi'}
+          </SmallLabel>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+            {freeSlots.map((g) => (
+              <Pressable
+                key={g.s}
+                accessibilityRole="button"
+                accessibilityLabel={`Đặt giờ ${fromMin(g.s)} đến ${fromMin(g.e)}`}
+                onPress={() => {
+                  setStart(fromMin(g.s));
+                  setEnd(fromMin(Math.min(g.e, g.s + 120)));
+                }}
+                style={({ hovered, pressed }) => [
+                  styles.slotChip,
+                  (hovered || pressed) && { backgroundColor: palette.mintLight, borderColor: palette.mint },
+                ]}>
+                <Text style={styles.slotLabel}>{g.label}</Text>
+                <Text style={styles.slotTime}>
+                  {fromMin(g.s)}–{fromMin(g.e)}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+        </View>
+      ) : null}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
         {CATEGORY_ORDER.map((k) => (
-          <CatChip key={k} cat={k} on={cat === k} onPress={() => !ro && setCat(k)} />
+          <CatChip
+            key={k}
+            cat={k}
+            on={cat === k}
+            onPress={() => {
+              if (ro) return;
+              setCat(k);
+              setCatPicked(true);
+            }}
+          />
         ))}
       </ScrollView>
       <MoneyField label="Chi phí dự kiến (cả nhóm)" value={est} onChange={ro ? () => {} : setEst} />
@@ -880,6 +973,19 @@ const styles = StyleSheet.create({
     backgroundColor: palette.sunLight,
   },
   oddText: { flex: 1, minWidth: 160, fontFamily: font.semibold, fontSize: 13, color: palette.sunDark, lineHeight: 18 },
+  slotChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    height: 34,
+    paddingHorizontal: 12,
+    borderRadius: 99,
+    borderWidth: 1.5,
+    borderColor: colors.line,
+    backgroundColor: colors.card,
+  },
+  slotLabel: { fontFamily: font.extrabold, fontSize: 12, color: palette.mintDark },
+  slotTime: { fontFamily: font.semibold, fontSize: 12, color: colors.inkSoft, fontVariant: ['tabular-nums'] },
   oddFix: {
     paddingHorizontal: 12,
     height: 32,
