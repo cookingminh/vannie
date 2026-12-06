@@ -293,7 +293,8 @@ export function OverviewTab() {
                           <View style={{ flex: 1, minWidth: 0 }}>
                             <Text style={styles.rowTitle}>{info.name}</Text>
                             <Text style={styles.rowSub}>
-                              {formatMoney(c.spent)} / {c.plan ? formatMoney(c.plan) : 'chưa đặt'}
+                              {formatMoney(c.spent)}
+                              {c.plan ? ` / ${formatMoney(c.plan)}` : ''}
                               {!t.budgetByCategory[c.k] && t.estByCategory[c.k] ? ' (theo lịch)' : ''}
                             </Text>
                           </View>
@@ -365,6 +366,17 @@ export function OverviewTab() {
                               </Pressable>
                             );
                           })}
+                          {c.exps.length > 0 ? (
+                            <Pressable
+                              accessibilityRole="button"
+                              onPress={() => t.showSpending(c.k)}
+                              style={({ hovered }) => [styles.cmpAll, hovered && { opacity: 0.75 }]}>
+                              <Text style={styles.cmpAllText}>
+                                {c.exps.length > 5 ? `Xem cả ${c.exps.length} khoản` : 'Xem trong Chia tiền'}
+                              </Text>
+                              <Icon name="chevronRight" size={14} color={colors.blue} />
+                            </Pressable>
+                          ) : null}
                           {c.exps.length === 0 ? (
                             <Text style={styles.rowSub}>Chưa có khoản chi nào trong hạng mục này.</Text>
                           ) : null}
@@ -478,6 +490,8 @@ const styles = StyleSheet.create({
     borderRadius: 16,
   },
   catPanel: { backgroundColor: '#fff', borderRadius: 24, overflow: 'hidden', ...shadow.card },
+  cmpAll: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', paddingVertical: 4 },
+  cmpAllText: { fontFamily: font.bold, fontSize: 13, color: colors.blue },
   catRow: { paddingHorizontal: 16, paddingVertical: 14, gap: 10 },
   catDivider: { borderTopWidth: 1, borderTopColor: colors.line },
   noBudget: { backgroundColor: '#EFE7DB', borderRadius: 99, paddingHorizontal: 8 },

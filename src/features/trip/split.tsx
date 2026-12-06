@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated, { FadeIn, FadeInDown, FadeOut, LinearTransition, ZoomIn } from 'react-native-reanimated';
 
@@ -20,7 +20,17 @@ import { useTrip } from './trip-context';
 export function SplitTab() {
   const t = useTrip();
   const { toast } = useFeedback();
-  const [filter, setFilter] = useState<Category | 'all' | 'mine'>('all');
+  const [asked] = useState(() => t.takeSpendingRequest());
+  const [filter, setFilter] = useState<Category | 'all' | 'mine'>(asked ?? 'all');
+  // Arriving from a category on the overview: bring the filtered list into view (web only).
+  const listHead = useRef<React.ComponentRef<typeof View>>(null);
+  useEffect(() => {
+    if (!asked || Platform.OS !== 'web') return;
+    const id = setTimeout(() => {
+      (listHead.current as unknown as HTMLElement | null)?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+    }, 350);
+    return () => clearTimeout(id);
+  }, [asked]);
   const [busy, setBusy] = useState<string | null>(null);
   const [query, setQuery] = useState('');
 
@@ -252,6 +262,7 @@ export function SplitTab() {
         </View>
         <View style={twoCol ? [{ flex: 1.1, minWidth: 0, gap: 14 }] : { gap: 14 }}>
           <View
+            ref={listHead}
             style={{
               flexDirection: 'row',
               justifyContent: 'space-between',
@@ -259,7 +270,20 @@ export function SplitTab() {
               marginTop: twoCol ? 0 : 6,
             }}>
             <T variant="h2">Các khoản chi</T>
-            <T variant="small">{t.expenses.length} khoản</T>
+            {filter === 'all' ? (
+              <T variant="small">{t.expenses.length} khoản</T>
+            ) : (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Bỏ lọc"
+                onPress={() => setFilter('all')}
+                style={({ hovered }) => [styles.filterPill, hovered && { opacity: 0.8 }]}>
+                <Text style={styles.filterPillText}>
+                  {filter === 'mine' ? 'Của tôi' : CATEGORIES[filter].name} · {list.length}/{t.expenses.length}
+                </Text>
+                <Icon name="x" size={12} color="#fff" strokeWidth={2.6} />
+              </Pressable>
+            )}
           </View>
           {t.canEdit ? <DashedButton title="Thêm khoản chi" onPress={() => t.openEditor({ kind: 'expense' })} /> : null}
 
@@ -368,6 +392,16 @@ function Chip({ label, on, onPress, color }: { label: string; on: boolean; onPre
 }
 
 const styles = StyleSheet.create({
+  filterPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    height: 28,
+    paddingHorizontal: 10,
+    borderRadius: 99,
+    backgroundColor: colors.ink,
+  },
+  filterPillText: { fontFamily: font.bold, fontSize: 12, color: '#fff' },
   warn: {
     flexDirection: 'row',
     alignItems: 'center',

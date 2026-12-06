@@ -78,6 +78,10 @@ type TripData = TripContents & {
   showDay: (day: string) => void;
   /** True once after showDay: the calendar opens that day in Day view, whatever view was last used. */
   takeDayRequest: () => boolean;
+  /** Open the split tab with its expense list filtered to one category. */
+  showSpending: (cat: Category) => void;
+  /** The category showSpending asked for, once. */
+  takeSpendingRequest: () => Category | null;
   /** The day picked in the calendar; the map highlights that day's places. Null = whole trip. */
   focusDay: string | null;
   setFocusDay: (day: string | null) => void;
@@ -120,6 +124,7 @@ export function TripProvider({
   const [focusPlaceId, setFocusPlaceId] = useState<string | null>(null);
   const [calendarDay, setCalendarDay] = useState<string | null>(null);
   const dayRequest = useRef(false);
+  const spendingRequest = useRef<Category | null>(null);
   const [focusDay, setFocusDay] = useState<string | null>(null);
   const urlCache = useRef<Record<string, string>>({});
 
@@ -252,6 +257,15 @@ export function TripProvider({
       takeDayRequest: () => {
         const asked = dayRequest.current;
         dayRequest.current = false;
+        return asked;
+      },
+      showSpending: (cat) => {
+        spendingRequest.current = cat;
+        setTab('split');
+      },
+      takeSpendingRequest: () => {
+        const asked = spendingRequest.current;
+        spendingRequest.current = null;
         return asked;
       },
       focusDay,
