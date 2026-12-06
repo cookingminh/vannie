@@ -47,7 +47,7 @@ export default function SignUp() {
     });
     setBusy(false);
     if (error) return setError(friendlyError(error));
-    // Nếu Supabase bật xác nhận email thì chưa có session.
+    // With email confirmation enabled there is no session yet.
     if (!data.session) setCheckEmail(true);
   }
 

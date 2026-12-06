@@ -7,7 +7,7 @@ const anonKey = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
 
 export const isSupabaseConfigured = Boolean(url && anonKey);
 
-// Khi chưa có .env, vẫn tạo client với giá trị giả để app hiện màn hình hướng dẫn thay vì crash.
+// Without a .env, create the client with placeholders so the app shows a setup screen instead of crashing.
 export const supabase = createClient(url || 'http://localhost:54321', anonKey || 'missing-anon-key', {
   auth: {
     storage: AsyncStorage,
@@ -17,7 +17,7 @@ export const supabase = createClient(url || 'http://localhost:54321', anonKey ||
   },
 });
 
-// Trên điện thoại: chỉ tự làm mới token khi app đang mở.
+// Native only: refresh the token only while the app is in the foreground.
 if (Platform.OS !== 'web') {
   AppState.addEventListener('change', (state) => {
     if (state === 'active') supabase.auth.startAutoRefresh();

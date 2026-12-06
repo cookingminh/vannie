@@ -283,7 +283,7 @@ export default function TripDetail() {
         contentContainerStyle={[styles.container, { paddingBottom: 48 + insets.bottom }]}
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.ink} />}>
-        {/* Bìa */}
+        {/* Cover */}
         <Appear>
           <View style={[styles.hero, { backgroundColor: t.cover_color }]}>
             <View style={[StyleSheet.absoluteFill, { opacity: 0.55 }]}>
@@ -330,7 +330,7 @@ export default function TripDetail() {
           </View>
         </Appear>
 
-        {/* Hành động nhanh */}
+        {/* Quick actions */}
         <Appear index={1} style={{ flexDirection: 'row', gap: 10 }}>
           <Button title="Mời bạn bè" icon="users" style={{ flex: 1 }} onPress={() => openInvite('email')} />
           <Button
@@ -358,7 +358,7 @@ export default function TripDetail() {
 
         {error ? <ErrorState message={error} onRetry={load} /> : null}
 
-        {/* Thành viên */}
+        {/* Members */}
         <Appear index={3}>
           <Card>
             <SectionTitle
@@ -437,7 +437,7 @@ export default function TripDetail() {
           </Card>
         </Appear>
 
-        {/* Sắp có */}
+        {/* Coming soon */}
         <Appear index={4}>
           <Card>
             <SectionTitle title="Sắp có trong chuyến này" icon="sparkle" />
@@ -466,7 +466,7 @@ export default function TripDetail() {
         )}
       </ScrollView>
 
-      {/* Bảng mời */}
+      {/* Invite sheet */}
       <Sheet visible={sheet} onClose={() => setSheet(false)} title="Mời vào chuyến đi">
         {canEdit ? (
           <Segmented

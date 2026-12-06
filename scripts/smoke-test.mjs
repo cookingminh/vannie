@@ -1,12 +1,12 @@
-// Kiểm tra nhanh luồng chuyến đi + lời mời + RLS trên Supabase LOCAL.
-// Chạy: supabase start && node scripts/smoke-test.mjs
-// Tạo người dùng ngẫu nhiên; KHÔNG chạy với project thật.
+// Smoke test for trips + invites + RLS against the LOCAL Supabase.
+// Run: supabase start && npm run test:db
+// Creates random users; do NOT run against a real project.
 import { createClient } from '@supabase/supabase-js';
 
 const url = process.env.EXPO_PUBLIC_SUPABASE_URL ?? 'http://127.0.0.1:55321';
 const key = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
-if (!key) throw new Error('Thiếu EXPO_PUBLIC_SUPABASE_ANON_KEY');
-if (!/127\.0\.0\.1|localhost/.test(url)) throw new Error('Chỉ chạy với Supabase local');
+if (!key) throw new Error('Missing EXPO_PUBLIC_SUPABASE_ANON_KEY');
+if (!/127\.0\.0\.1|localhost/.test(url)) throw new Error('Only runs against a local Supabase');
 
 const run = Date.now();
 let failures = 0;
@@ -28,7 +28,7 @@ const lan = await user('Lan');
 const huy = await user('Huy');
 
 const { data: me } = await minh.c.from('profiles').select('*').single();
-check(me?.display_name === 'Minh', 'hồ sơ được tạo khi đăng ký, có tên hiển thị');
+check(me?.display_name === 'Minh', 'profile is created on sign-up with a display name');
 
 const { data: trip, error: e1 } = await minh.c.rpc('create_trip', {
   p_name: 'Đà Lạt cùng hội bạn',
@@ -37,37 +37,37 @@ const { data: trip, error: e1 } = await minh.c.rpc('create_trip', {
   p_end_date: '2026-12-21',
   p_budget_total: 21700000,
 });
-check(!e1 && trip?.id, `tạo chuyến đi ${e1?.message ?? ''}`);
+check(!e1 && trip?.id, `create trip ${e1?.message ?? ''}`);
 
 const { data: members } = await minh.c.from('trip_members').select('role').eq('trip_id', trip.id);
-check(members?.length === 1 && members[0].role === 'owner', 'người tạo là trưởng nhóm');
+check(members?.length === 1 && members[0].role === 'owner', 'creator is the owner');
 
 const { data: lanSees } = await lan.c.from('trips').select('id');
-check(lanSees?.length === 0, 'người ngoài không thấy chuyến đi');
+check(lanSees?.length === 0, 'outsider cannot see the trip');
 
 const { error: badInsert } = await lan.c.from('trip_invites').insert({ trip_id: trip.id, email: 'x@example.test' });
-check(!!badInsert, 'người ngoài không mời được ai');
+check(!!badInsert, 'outsider cannot invite anyone');
 
 const { error: e2 } = await minh.c.from('trip_invites').insert({ trip_id: trip.id, email: lan.email.toUpperCase() });
-check(!e2, `trưởng nhóm mời bằng email ${e2?.message ?? ''}`);
+check(!e2, `owner invites by email ${e2?.message ?? ''}`);
 const { error: dup } = await minh.c.from('trip_invites').insert({ trip_id: trip.id, email: lan.email });
-check(!!dup, 'không mời trùng khi lời mời cũ đang chờ');
+check(!!dup, 'no duplicate invite while one is pending');
 
 const { data: huyInv } = await huy.c.rpc('my_pending_invites');
-check(huyInv?.length === 0, 'người khác không thấy lời mời không phải của mình');
+check(huyInv?.length === 0, 'others cannot see invites that are not theirs');
 
 const { data: lanInv, error: eInv } = await lan.c.rpc('my_pending_invites');
 if (eInv) console.log(eInv);
 check(
   lanInv?.length === 1 && lanInv[0].trip_name === 'Đà Lạt cùng hội bạn' && lanInv[0].invited_by_name === 'Minh',
-  'người được mời thấy lời mời kèm tên chuyến và người mời',
+  'invitee sees the invite with trip name and inviter',
 );
 
 const { error: huySteal } = await huy.c.rpc('accept_invite', { p_invite_id: lanInv[0].invite_id });
-check(!!huySteal, 'không nhận được lời mời của người khác');
+check(!!huySteal, "cannot accept someone else's invite");
 
 const { data: joined, error: e3 } = await lan.c.rpc('accept_invite', { p_invite_id: lanInv[0].invite_id });
-check(!e3 && joined === trip.id, `nhận lời mời ${e3?.message ?? ''}`);
+check(!e3 && joined === trip.id, `accept invite ${e3?.message ?? ''}`);
 
 const { data: lanTrip } = await lan.c
   .from('trips')
@@ -76,30 +76,30 @@ const { data: lanTrip } = await lan.c
   .single();
 check(
   lanTrip?.members?.length === 2 && lanTrip.members.every((m) => m.profile?.display_name),
-  'thành viên mới thấy chuyến và hồ sơ cả nhóm',
+  "new member sees the trip and everyone's profiles",
 );
 
 const { data: huyProfiles } = await huy.c.from('profiles').select('id');
-check(huyProfiles?.length === 1, 'người ngoài chỉ thấy hồ sơ của chính mình');
+check(huyProfiles?.length === 1, 'outsider only sees their own profile');
 
 const { error: wrongCode } = await huy.c.rpc('join_trip_by_code', { p_code: 'ZZZZZZZZ' });
-check(!!wrongCode, 'mã sai bị từ chối');
+check(!!wrongCode, 'wrong join code is rejected');
 const { data: viaCode, error: e4 } = await huy.c.rpc('join_trip_by_code', { p_code: trip.invite_code.toLowerCase() });
-check(!e4 && viaCode === trip.id, `vào nhóm bằng mã ${e4?.message ?? ''}`);
+check(!e4 && viaCode === trip.id, `join by code ${e4?.message ?? ''}`);
 
 const { error: emailHack } = await huy.c
   .from('profiles')
   .update({ email: lan.email })
   .eq('id', (await huy.c.auth.getUser()).data.user.id);
-check(!!emailHack, 'không tự đổi email trong hồ sơ được');
+check(!!emailHack, 'cannot change own profile email');
 const { error: codeHack } = await lan.c.from('trips').update({ invite_code: 'AAAAAAAA' }).eq('id', trip.id);
-check(!!codeHack, 'không sửa tay mã tham gia được');
+check(!!codeHack, 'cannot edit the join code directly');
 
 const { data: delByEditor } = await lan.c.from('trips').delete().eq('id', trip.id).select();
-check(!delByEditor?.length, 'thành viên thường không xoá được chuyến');
+check(!delByEditor?.length, 'editor cannot delete the trip');
 
 const { data: upd } = await lan.c.from('trips').update({ destination: 'Đà Lạt, Lâm Đồng' }).eq('id', trip.id).select();
-check(upd?.length === 1, 'thành viên sửa được thông tin chuyến');
+check(upd?.length === 1, 'editor can update trip details');
 
 const { data: kickOwner } = await lan.c
   .from('trip_members')
@@ -107,7 +107,7 @@ const { data: kickOwner } = await lan.c
   .eq('trip_id', trip.id)
   .eq('user_id', (await minh.c.auth.getUser()).data.user.id)
   .select();
-check(!kickOwner?.length, 'thành viên không xoá được trưởng nhóm');
+check(!kickOwner?.length, 'member cannot remove the owner');
 
 const { data: leave } = await huy.c
   .from('trip_members')
@@ -115,10 +115,10 @@ const { data: leave } = await huy.c
   .eq('trip_id', trip.id)
   .eq('user_id', (await huy.c.auth.getUser()).data.user.id)
   .select();
-check(leave?.length === 1, 'thành viên tự rời nhóm được');
+check(leave?.length === 1, 'member can leave the trip');
 
 const { data: del } = await minh.c.from('trips').delete().eq('id', trip.id).select();
-check(del?.length === 1, 'trưởng nhóm xoá được chuyến');
+check(del?.length === 1, 'owner can delete the trip');
 
-console.log(failures ? `\n${failures} kiểm tra thất bại` : '\nTất cả đều qua');
+console.log(failures ? `\n${failures} check(s) failed` : '\nAll checks passed');
 process.exit(failures ? 1 : 0);

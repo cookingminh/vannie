@@ -7,7 +7,7 @@ import { Icon } from './icon';
 
 type Props = { label: string; value: string | null; onChange: (iso: string | null) => void; error?: string | null };
 
-/** Web: dùng ô chọn ngày của trình duyệt, khoác giao diện giống Field. */
+/** Web: the browser's native date picker, styled like Field. */
 export function DateField({ label, value, onChange, error }: Props) {
   const [focused, setFocused] = useState(false);
   const borderColor = error ? colors.red : focused ? colors.blue : colors.border;

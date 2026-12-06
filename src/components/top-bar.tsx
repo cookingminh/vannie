@@ -7,7 +7,7 @@ import { colors, font } from '@/lib/theme';
 
 import { IconButton } from './ui';
 
-/** Thanh trên cùng: nút quay lại, tiêu đề, hành động bên phải. */
+/** Top bar: back button, title, optional right-hand action. */
 export function TopBar({
   title,
   right,

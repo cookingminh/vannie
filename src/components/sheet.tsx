@@ -17,7 +17,7 @@ import { colors, font, radius, shadow } from '@/lib/theme';
 
 import { IconButton } from './ui';
 
-/** Bảng trượt từ dưới lên trên điện thoại, hộp giữa màn hình trên web rộng. */
+/** Bottom sheet on phones, centered dialog on wide web screens. */
 export function Sheet({
   visible,
   onClose,

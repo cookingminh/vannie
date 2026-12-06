@@ -11,7 +11,7 @@ type Props = {
   error?: string | null;
 };
 
-/** Điện thoại: nhập DD/MM/YYYY. (Bản web dùng ô chọn ngày của trình duyệt: date-field.web.tsx) */
+/** Native: type DD/MM/YYYY. (The web build uses the browser date picker: date-field.web.tsx) */
 export function DateField({ label, value, onChange, error }: Props) {
   const [text, setText] = useState(isoToViDate(value));
   const [localError, setLocalError] = useState<string | null>(null);

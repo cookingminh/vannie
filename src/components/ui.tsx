@@ -66,7 +66,7 @@ export function Screen({
   );
 }
 
-/** Hiện ra nhẹ nhàng từ dưới lên, lần lượt theo index. */
+/** Fades in from below, staggered by index. */
 export function Appear({
   children,
   index = 0,
@@ -498,7 +498,7 @@ export function AvatarStack({
   );
 }
 
-/** Khối xám nhấp nháy khi đang tải. */
+/** Pulsing grey block shown while loading. */
 export function Skeleton({
   width = '100%',
   height = 16,

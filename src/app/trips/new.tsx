@@ -27,7 +27,7 @@ import { colors, font, radius, shadow, tripColors } from '@/lib/theme';
 
 const budgetPresets = [5_000_000, 10_000_000, 20_000_000, 50_000_000];
 
-/** Tạo chuyến đi mới, hoặc sửa nếu có ?id=… */
+/** Create a trip, or edit one when ?id=… is given. */
 export default function TripForm() {
   const { id } = useLocalSearchParams<{ id?: string }>();
   const editing = Boolean(id);

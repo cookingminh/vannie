@@ -1,6 +1,6 @@
 import { avatarColors } from './theme';
 
-/** 'YYYY-MM-DD' -> Date (giờ địa phương, không lệch múi giờ). */
+/** 'YYYY-MM-DD' -> Date in local time (no timezone shift). */
 export function parseISODate(s: string): Date {
   const [y, m, d] = s.split('-').map(Number);
   return new Date(y, m - 1, d);
@@ -11,7 +11,7 @@ export function toISODate(d: Date): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
-/** 'DD/MM/YYYY' -> 'YYYY-MM-DD' hoặc null nếu không hợp lệ. */
+/** 'DD/MM/YYYY' -> 'YYYY-MM-DD', or null if invalid. */
 export function viDateToISO(s: string): string | null {
   const m = s.trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
   if (!m) return null;
@@ -70,7 +70,7 @@ export function formatMoney(amount: number | null, currency = 'VND'): string {
   return `${amount.toLocaleString('vi-VN')} ${currency}`;
 }
 
-/** Chỉ giữ chữ số: "21.700.000" -> 21700000 */
+/** Keep digits only: "21.700.000" -> 21700000 */
 export function parseMoney(s: string): number | null {
   const digits = s.replace(/\D/g, '');
   return digits ? Number(digits) : null;
@@ -79,7 +79,7 @@ export function parseMoney(s: string): number | null {
 export function initials(name: string): string {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   if (parts.length === 0) return '?';
-  // Tên Việt: chữ cái đầu của tên (từ cuối).
+  // Vietnamese names: use the given name (last word).
   return parts[parts.length - 1][0].toUpperCase();
 }
 
@@ -99,7 +99,7 @@ export function isValidEmail(s: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s.trim());
 }
 
-/** Đổi lỗi Supabase sang câu tiếng Việt dễ hiểu. */
+/** Map Supabase errors to friendly Vietnamese messages. */
 export function friendlyError(err: unknown): string {
   const msg = (err as { message?: string })?.message ?? String(err);
   if (/Invalid login credentials/i.test(msg)) return 'Email hoặc mật khẩu không đúng.';
@@ -112,13 +112,13 @@ export function friendlyError(err: unknown): string {
   return msg;
 }
 
-/** Số ngày từ hôm nay tới ngày ISO (âm nếu đã qua). */
+/** Days from today to an ISO date (negative if in the past). */
 export function daysFromToday(iso: string, today = new Date()): number {
   const t = parseISODate(toISODate(today));
   return Math.round((parseISODate(iso).getTime() - t.getTime()) / 86400000);
 }
 
-/** Dòng trạng thái ngắn: "Còn 12 ngày", "Ngày 2/4", "Đã xong". */
+/** Short status line: "Còn 12 ngày" (12 days to go), "Ngày 2/4" (day 2 of 4), "Đã xong" (done). */
 export function tripStatusLine(start: string | null, end: string | null): string {
   const phase = tripPhase(start, end);
   if (phase === 'ongoing' && start) {
@@ -142,7 +142,7 @@ export function greeting(now = new Date()): string {
   return 'Chào buổi tối';
 }
 
-/** Gọn cho chỗ hẹp: 21.700.000 -> "21,7 tr", 500.000 -> "500k". */
+/** Compact amount for tight spaces: 21.700.000 -> "21,7 tr", 500.000 -> "500k". */
 export function formatMoneyShort(amount: number | null, currency = 'VND'): string {
   if (amount == null) return '—';
   if (currency !== 'VND') return formatMoney(amount, currency);

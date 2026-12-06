@@ -1,15 +1,15 @@
--- MVP: hồ sơ người dùng, chuyến đi, thành viên, lời mời.
--- Thiết kế để mở rộng sau: chi tiêu theo hạng mục, hoạt động theo lịch, bản đồ, chia tiền
--- đều sẽ là bảng con có cột trip_id và dùng chung hàm is_trip_member() cho RLS.
+-- MVP: user profiles, trips, members, invites.
+-- Built to extend later: expenses by category, scheduled activities, map places and
+-- expense splitting will be child tables keyed on trip_id that reuse is_trip_member() in RLS.
 
 -- ---------------------------------------------------------------------------
--- Kiểu dữ liệu
+-- Types
 -- ---------------------------------------------------------------------------
 create type public.trip_role as enum ('owner', 'editor', 'viewer');
 create type public.invite_status as enum ('pending', 'accepted', 'declined', 'revoked');
 
 -- ---------------------------------------------------------------------------
--- Hồ sơ (1-1 với auth.users)
+-- Profiles (1:1 with auth.users)
 -- ---------------------------------------------------------------------------
 create table public.profiles (
   id uuid primary key references auth.users (id) on delete cascade,
@@ -42,7 +42,7 @@ create trigger on_auth_user_created
   for each row execute function public.handle_new_user();
 
 -- ---------------------------------------------------------------------------
--- Chuyến đi
+-- Trips
 -- ---------------------------------------------------------------------------
 create table public.trips (
   id uuid primary key default gen_random_uuid(),
@@ -51,11 +51,11 @@ create table public.trips (
   start_date date,
   end_date date,
   currency char(3) not null default 'VND',
-  -- Tổng ngân sách dự kiến (đơn vị nhỏ nhất của tiền tệ; VND không có xu).
-  -- Sau này ngân sách theo hạng mục nằm ở bảng riêng, cột này là tổng nhanh.
+  -- Total planned budget, in the currency's smallest unit (VND has no minor unit).
+  -- Per-category budgets will live in their own table; this is the quick total.
   budget_total bigint check (budget_total is null or budget_total >= 0),
   cover_color text not null default '#1F4FD8',
-  -- Mã tham gia ngắn để chia sẻ qua tin nhắn.
+  -- Short join code to share over chat.
   invite_code text not null unique default upper(substr(replace(gen_random_uuid()::text, '-', ''), 1, 8)),
   created_by uuid not null default auth.uid() references public.profiles (id) on delete restrict,
   created_at timestamptz not null default now(),
@@ -86,7 +86,7 @@ create unique index trip_invites_one_pending
   on public.trip_invites (trip_id, email) where status = 'pending';
 create index trip_invites_email_idx on public.trip_invites (email) where status = 'pending';
 
--- Email luôn lưu chữ thường để so khớp không phân biệt hoa/thường.
+-- Emails are always stored lowercase so matching is case-insensitive.
 create or replace function public.normalize_invite_email()
 returns trigger language plpgsql set search_path = '' as $$
 begin
@@ -111,7 +111,7 @@ create trigger profiles_touch before update on public.profiles
   for each row execute function public.touch_updated_at();
 
 -- ---------------------------------------------------------------------------
--- Hàm hỗ trợ RLS (security definer để tránh đệ quy policy)
+-- RLS helpers (security definer to avoid recursive policies)
 -- ---------------------------------------------------------------------------
 create or replace function public.is_trip_member(p_trip_id uuid)
 returns boolean
@@ -165,7 +165,7 @@ alter table public.trips enable row level security;
 alter table public.trip_members enable row level security;
 alter table public.trip_invites enable row level security;
 
--- profiles: xem chính mình và người đi cùng chuyến; chỉ sửa chính mình.
+-- profiles: read yourself and people you share a trip with; update only yourself.
 create policy "profiles: self or co-traveller can read" on public.profiles
   for select to authenticated
   using (id = auth.uid() or public.shares_trip_with(id));
@@ -173,7 +173,7 @@ create policy "profiles: self update" on public.profiles
   for update to authenticated
   using (id = auth.uid()) with check (id = auth.uid());
 
--- trips: thành viên xem; owner/editor sửa; owner xoá. Tạo mới qua create_trip().
+-- trips: members read; owner/editor update; owner deletes. Create via create_trip().
 create policy "trips: members read" on public.trips
   for select to authenticated
   using (public.is_trip_member(id));
@@ -184,8 +184,8 @@ create policy "trips: owner delete" on public.trips
   for delete to authenticated
   using (public.trip_role_of(id) = 'owner');
 
--- trip_members: thành viên xem danh sách; tự rời chuyến (trừ owner) hoặc owner xoá người khác.
--- Thêm thành viên chỉ qua RPC accept_invite / join_trip_by_code.
+-- trip_members: members read the list; leave yourself (not the owner) or the owner removes others.
+-- Members are only added through the accept_invite / join_trip_by_code RPCs.
 create policy "members: members read" on public.trip_members
   for select to authenticated
   using (public.is_trip_member(trip_id));
@@ -200,7 +200,7 @@ create policy "members: owner changes role" on public.trip_members
   using (public.trip_role_of(trip_id) = 'owner' and user_id <> auth.uid())
   with check (public.trip_role_of(trip_id) = 'owner' and role <> 'owner');
 
--- trip_invites: thành viên chuyến và người được mời xem; owner/editor mời và thu hồi.
+-- trip_invites: trip members and the invitee read; owner/editor invite and revoke.
 create policy "invites: trip members or invitee read" on public.trip_invites
   for select to authenticated
   using (public.is_trip_member(trip_id) or email = public.current_email());
@@ -293,7 +293,7 @@ begin
   insert into public.trip_members (trip_id, user_id, role)
   values (v_trip_id, auth.uid(), 'editor')
   on conflict (trip_id, user_id) do nothing;
-  -- Nếu người này cũng có lời mời qua email thì đánh dấu đã nhận.
+  -- If this person also has an email invite, mark it accepted.
   update public.trip_invites set status = 'accepted', responded_at = now()
   where trip_id = v_trip_id and email = public.current_email() and status = 'pending';
   return v_trip_id;
@@ -316,7 +316,7 @@ begin
 end;
 $$;
 
--- Chỉ người đã đăng nhập được gọi RPC.
+-- Only signed-in users may call the RPCs.
 revoke execute on function public.create_trip(text, text, date, date, bigint, text, text) from public, anon;
 revoke execute on function public.accept_invite(uuid) from public, anon;
 revoke execute on function public.decline_invite(uuid) from public, anon;
@@ -328,8 +328,8 @@ grant execute on function public.decline_invite(uuid) to authenticated;
 grant execute on function public.join_trip_by_code(text) to authenticated;
 grant execute on function public.regenerate_invite_code(uuid) to authenticated;
 
--- Người được mời chưa phải thành viên nên không đọc được bảng trips:
--- hàm này trả về lời mời đang chờ kèm tên chuyến và người mời.
+-- An invitee is not a member yet, so cannot read trips:
+-- this returns their pending invites with the trip name and inviter.
 create or replace function public.my_pending_invites()
 returns table (
   invite_id uuid,
@@ -356,7 +356,7 @@ $$;
 revoke execute on function public.my_pending_invites() from public, anon;
 grant execute on function public.my_pending_invites() to authenticated;
 
--- Giới hạn cột được sửa trực tiếp (email quyết định lời mời nên không cho sửa tay).
+-- Limit which columns can be updated directly (email drives invites, so it can't be edited).
 revoke update on public.profiles, public.trips, public.trip_members, public.trip_invites from anon, authenticated;
 grant update (display_name, avatar_url) on public.profiles to authenticated;
 grant update (name, destination, start_date, end_date, currency, budget_total, cover_color) on public.trips to authenticated;

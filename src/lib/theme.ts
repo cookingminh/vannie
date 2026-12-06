@@ -1,4 +1,4 @@
-// Bảng màu và chữ lấy theo mockup đã duyệt.
+// Colours and type from the approved mockup.
 export const colors = {
   bg: '#F3F5F9',
   card: '#FFFFFF',

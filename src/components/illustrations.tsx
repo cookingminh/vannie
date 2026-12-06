@@ -1,6 +1,6 @@
 import Svg, { Circle, Ellipse, Path, Rect } from 'react-native-svg';
 
-/** Bản đồ cách điệu như trong mockup: đường trắng, hồ xanh, ghim địa điểm. */
+/** Stylised map from the mockup: white roads, a lake, location pins. */
 export function MapArt({
   width = 320,
   height = 200,
@@ -10,7 +10,7 @@ export function MapArt({
   width?: number | string;
   height?: number;
   dark?: boolean;
-  /** false: chỉ vẽ đường và hồ, kéo giãn để phủ kín (dùng cho bìa rộng). */
+  /** false: roads and lake only, stretched to fill (for wide covers). */
   pins?: boolean;
 }) {
   const road = dark ? 'rgba(255,255,255,0.10)' : '#fff';
@@ -44,7 +44,7 @@ export function MapArt({
   );
 }
 
-/** Hình minh hoạ trạng thái trống: vali + ghim. */
+/** Empty-state illustration: suitcase + pin. */
 export function SuitcaseArt({ size = 120 }: { size?: number }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 120 120" aria-hidden>

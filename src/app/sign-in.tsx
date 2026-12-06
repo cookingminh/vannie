@@ -23,7 +23,7 @@ export default function SignIn() {
     const { error } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
     setBusy(false);
     if (error) setError(friendlyError(error));
-    // Thành công: Stack.Protected tự chuyển sang danh sách chuyến đi.
+    // On success, Stack.Protected redirects to the trip list.
   }
 
   return (

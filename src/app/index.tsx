@@ -349,7 +349,7 @@ function open(trip: TripWithMembers) {
   router.push({ pathname: '/trips/[id]', params: { id: trip.id } });
 }
 
-/** Thẻ lớn cho chuyến đang đi hoặc gần nhất. */
+/** Large card for the ongoing or next upcoming trip. */
 function Spotlight({ trip }: { trip: TripWithMembers }) {
   const phase = tripPhase(trip.start_date, trip.end_date);
   return (
