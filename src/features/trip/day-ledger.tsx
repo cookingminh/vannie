@@ -118,7 +118,9 @@ export function DayLedger({ day, timed, now }: { day: string; timed: Activity[];
     ...standalone.map((e): Row => ({ kind: 'extra', key: `x${e.id}`, e, at: toMin(e.spent_at)! })),
   ].sort((x, y) => rowAt(x) - rowAt(y));
   const rows: Row[] = [];
-  let cursor: number | null = null;
+  // Days still being planned also show the free morning and evening, so there is room to add things.
+  const planning = day > today;
+  let cursor: number | null = planning && base.length ? Math.min(8 * 60, rowAt(base[0])) : null;
   let lastAct: Activity | null = null;
   const live = isToday ? acts.find((a) => toMin(a.start_time)! <= now && now < endOf(a)) : undefined;
   let nowPlaced = !isToday || !!live;
@@ -144,6 +146,9 @@ export function DayLedger({ day, timed, now }: { day: string; timed: Activity[];
     if (r.kind === 'act') lastAct = r.a;
   }
   if (!nowPlaced) rows.push({ kind: 'now', key: 'now', at: now });
+  if (planning && cursor != null && 21 * 60 - cursor >= 90) {
+    rows.push({ kind: 'gap', key: 'gEnd', from: cursor, to: 21 * 60, leg: null });
+  }
 
   const empty = acts.length === 0 && standalone.length === 0;
   const tone = daySpent > dayEst && dayEst ? palette.coralDark : colors.ink;
@@ -185,6 +190,32 @@ export function DayLedger({ day, timed, now }: { day: string; timed: Activity[];
           </View>
           <Text style={styles.emptyTitle}>Một ngày tự do</Text>
           <Text style={styles.emptyText}>Chưa có hoạt động nào được xếp giờ.</Text>
+          {t.canEdit ? (
+            <View style={{ flexDirection: 'row', gap: 8, marginTop: 6 }}>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => t.openEditor({ kind: 'activity', day, start: '09:00' })}
+                style={({ hovered }) => [
+                  styles.gapBtn,
+                  { height: 34 },
+                  hovered && { backgroundColor: palette.purpleLight },
+                ]}>
+                <Icon name="plus" size={12} color={palette.purpleDark} strokeWidth={3} />
+                <Text style={[styles.gapBtnText, { color: palette.purpleDark, fontSize: 13 }]}>Xếp hoạt động</Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => t.openEditor({ kind: 'expense', day })}
+                style={({ hovered }) => [
+                  styles.gapBtn,
+                  { height: 34 },
+                  hovered && { backgroundColor: palette.coralLight },
+                ]}>
+                <Icon name="plus" size={12} color={palette.coralDark} strokeWidth={3} />
+                <Text style={[styles.gapBtnText, { color: palette.coralDark, fontSize: 13 }]}>Ghi chi tiêu</Text>
+              </Pressable>
+            </View>
+          ) : null}
         </View>
       ) : (
         <View style={{ marginTop: 4 }}>
@@ -348,7 +379,7 @@ function QuickLog({ day, now, stacked }: { day: string; now: number; stacked: bo
         accessibilityLabel="Chi cho gì"
         value={title}
         onChangeText={typeTitle}
-        placeholder="Vừa chi gì? VD: Chè"
+        placeholder={day > todayISO() ? 'Trả trước gì? VD: Vé cáp treo' : 'Vừa chi gì? VD: Chè'}
         placeholderTextColor="#A39C90"
         onSubmitEditing={save}
         style={[styles.quickTitle, web]}
