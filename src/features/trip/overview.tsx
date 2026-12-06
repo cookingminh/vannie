@@ -15,6 +15,7 @@ import type { Category } from '@/lib/types';
 
 import { activitiesOn, useTrip } from './trip-context';
 import { Bar, CatBubble, PressCard } from './bits';
+import { stayOnNight, tripNights } from './stays';
 
 export function OverviewTab() {
   const t = useTrip();
@@ -89,6 +90,41 @@ export function OverviewTab() {
   const visited = t.places.filter((p) => p.visited_at).length;
 
   const people = t.members.map((m) => ({ id: m.user_id, name: m.profile?.display_name ?? '?' }));
+
+  // Before the trip: what is still missing from the plan.
+  const prep: { key: string; icon: IconName; text: string; go: () => void }[] = [];
+  if (phase === 'planning' && t.canEdit && t.days.length) {
+    const freeNights = tripNights(t.days).filter((d) => !stayOnNight(t.stays, d));
+    if (freeNights.length) {
+      prep.push({
+        key: 'stay',
+        icon: 'catStay',
+        text: `${freeNights.length} đêm chưa có chỗ ở (từ ${dow(freeNights[0])} ${dayShort(freeNights[0])})`,
+        go: () => t.openEditor({ kind: 'stay', night: freeNights[0] }),
+      });
+    }
+    const emptyDays = t.days.filter((d) => !t.activities.some((a) => a.day === d));
+    if (emptyDays.length) {
+      prep.push({
+        key: 'plan',
+        icon: 'calendar',
+        text:
+          emptyDays.length === 1
+            ? `${dow(emptyDays[0])} ${dayShort(emptyDays[0])} chưa có lịch`
+            : `${emptyDays.length} ngày chưa có lịch (${emptyDays.map((d) => dayShort(d)).join(', ')})`,
+        go: () => t.showDay(emptyDays[0]),
+      });
+    }
+    const noEst = t.activities.filter((a) => !a.est_cost && a.category !== 'stay').length;
+    if (noEst >= 2) {
+      prep.push({
+        key: 'est',
+        icon: 'wallet',
+        text: `${noEst} hoạt động chưa có chi phí dự kiến`,
+        go: () => t.setTab('calendar'),
+      });
+    }
+  }
 
   return (
     <View style={{ gap: 18 }} onLayout={(e) => setBoxW(e.nativeEvent.layout.width)}>
@@ -197,6 +233,35 @@ export function OverviewTab() {
                 </View>
                 <Icon name="chevronRight" size={20} color={colors.muted} />
               </PressCard>
+            </Appear>
+          ) : null}
+
+          {phase === 'planning' && t.canEdit && t.days.length ? (
+            <Appear index={2}>
+              <View style={styles.prep}>
+                <Text style={styles.prepHead}>
+                  {prep.length ? `Còn ${prep.length} việc trước khi đi` : 'Sẵn sàng lên đường'}
+                </Text>
+                {prep.length ? (
+                  prep.map((p) => (
+                    <Pressable
+                      key={p.key}
+                      accessibilityRole="button"
+                      onPress={p.go}
+                      style={({ hovered, pressed }) => [styles.prepRow, (hovered || pressed) && { opacity: 0.8 }]}>
+                      <View style={styles.prepIcon}>
+                        <Icon name={p.icon} size={15} color="#4326D9" />
+                      </View>
+                      <Text style={styles.prepText} numberOfLines={2}>
+                        {p.text}
+                      </Text>
+                      <Icon name="chevronRight" size={16} color={colors.muted} />
+                    </Pressable>
+                  ))
+                ) : (
+                  <Text style={styles.rowSub}>Đêm nào cũng có chỗ ngủ, ngày nào cũng có lịch.</Text>
+                )}
+              </View>
             </Appear>
           ) : null}
 
@@ -525,6 +590,18 @@ const styles = StyleSheet.create({
   navyBig: { fontFamily: font.display, fontSize: 30, letterSpacing: -0.6, color: '#fff' },
   navyMid: { fontFamily: font.bold, fontSize: 16, color: '#fff' },
   navySmall: { fontFamily: font.medium, fontSize: 13, color: '#E4DEFF', lineHeight: 19 },
+  prep: { backgroundColor: '#fff', borderRadius: radius.lg, padding: 16, gap: 10, ...shadow.card },
+  prepHead: { fontFamily: font.extrabold, fontSize: 15, color: colors.ink },
+  prepRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 2 },
+  prepIcon: {
+    width: 30,
+    height: 30,
+    borderRadius: 10,
+    backgroundColor: '#EEEBFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  prepText: { flex: 1, fontFamily: font.semibold, fontSize: 13, color: colors.inkSoft, lineHeight: 18 },
   todayRow: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: radius.lg },
   dateBox: {
     width: 46,
