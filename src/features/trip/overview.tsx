@@ -85,7 +85,7 @@ export function OverviewTab() {
   const suspect = t.canEdit
     ? [...t.expenses].sort((a, b) => b.amount - a.amount).find((e) => looksOff(e.amount, estOf(e.activity_id)))
     : undefined;
-  const insight = buildInsight(cats, t.spentTotal, t.members.length, t.expenses.length);
+  const insight = buildInsight(cats, t.spentTotal, t.members.length, t.expenses.length, suspect);
   const visited = t.places.filter((p) => p.visited_at).length;
 
   const people = t.members.map((m) => ({ id: m.user_id, name: m.profile?.display_name ?? '?' }));
@@ -443,6 +443,7 @@ function buildInsight(
   spent: number,
   people: number,
   count: number,
+  suspect?: { category: Category; amount: number },
 ): string {
   if (count === 0)
     return 'Chưa có khoản chi nào. Bấm nút + để ghi khoản đầu tiên, app sẽ tự so với dự kiến và chia tiền.';
@@ -460,7 +461,12 @@ function buildInsight(
     .filter((c) => c.plan && c.spent > c.plan)
     .sort((a, b) => b.spent - b.plan - (a.spent - a.plan))[0];
   if (over) {
-    return `${CATEGORIES[over.k].name} đã vượt ngân sách ${formatMoneyShort(over.spent - over.plan)}. Cân nhắc bớt lại ở các ngày còn lại nhé.${avg}`;
+    const gap = over.spent - over.plan;
+    // Most of the overspend may be one mistyped amount: say so rather than tell people to cut back.
+    if (suspect && suspect.category === over.k && suspect.amount >= gap / 2) {
+      return `${CATEGORIES[over.k].name} đang vượt ngân sách ${formatMoneyShort(gap)}, phần lớn do khoản bất thường ở trên. Sửa nó trước rồi hẵng tính chuyện tiết kiệm.`;
+    }
+    return `${CATEGORIES[over.k].name} đã vượt ngân sách ${formatMoneyShort(gap)}. Cân nhắc bớt lại ở các ngày còn lại nhé.${avg}`;
   }
   if (worst) {
     return `${worst.name} đang vượt dự kiến ${Math.round(worst.p * 100)}% (khoảng ${formatMoneyShort(worst.d)}), nhưng vẫn trong ngân sách.${saved ? ` Bù lại, các mục khác tiết kiệm được ${formatMoneyShort(saved)}.` : ''}`;
