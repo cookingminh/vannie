@@ -8,7 +8,8 @@ import { Sheet } from '@/components/sheet';
 import { Button, Field, IconButton } from '@/components/ui';
 import { deleteStay, saveStay } from '@/lib/api';
 import { addDays, dayShort, dow, todayISO } from '@/lib/dates';
-import { friendlyError } from '@/lib/format';
+import { foldVi } from '@/lib/categories';
+import { formatMoney, formatMoneyShort, friendlyError } from '@/lib/format';
 import { colors, font, palette, shadow } from '@/lib/theme';
 import type { Stay } from '@/lib/types';
 
@@ -347,6 +348,16 @@ export function StaySheet({ visible, editor }: { visible: boolean; editor: Extra
   const others = t.stays.filter((x) => x.id !== s?.id);
   const clash = others.find((x) => x.check_in < checkOut && checkIn < x.check_out);
   const n = nightsBetween(checkIn, checkOut);
+  // Room payments: stay-category spending during these nights, or named after the place.
+  const key = s ? foldVi(s.name) : '';
+  const paid = s
+    ? t.expenses.filter(
+        (x) =>
+          x.category === 'stay' &&
+          ((x.spent_on >= s.check_in && x.spent_on < s.check_out) || (key && foldVi(x.title).includes(key))),
+      )
+    : [];
+  const paidTotal = paid.reduce((sum, x) => sum + x.amount, 0);
 
   // Tap a night to start the range; tap a later night to stretch it.
   function tapNight(d: string) {
@@ -482,6 +493,37 @@ export function StaySheet({ visible, editor }: { visible: boolean; editor: Extra
           ) : null}
         </View>
 
+        {s ? (
+          <View style={styles.payBox}>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={styles.payLabel}>Tiền phòng đã ghi</Text>
+              <Text style={styles.payValue}>
+                {paid.length ? formatMoney(paidTotal) : 'Chưa ghi'}
+                {paid.length && n ? (
+                  <Text style={styles.payPer}>
+                    {'  '}~{formatMoneyShort(Math.round(paidTotal / n))}/đêm
+                  </Text>
+                ) : null}
+              </Text>
+              {paid.length ? (
+                <Text style={styles.payPer} numberOfLines={1}>
+                  {paid.map((x) => `${x.title} ${formatMoneyShort(x.amount)}`).join(' · ')}
+                </Text>
+              ) : null}
+            </View>
+            {!ro ? (
+              <Button
+                title={paid.length ? 'Ghi thêm' : 'Ghi tiền phòng'}
+                icon="wallet"
+                kind="dark"
+                size="sm"
+                onPress={() =>
+                  t.openEditor({ kind: 'expense', day: s.check_in, title: s.name, category: 'stay' })
+                }
+              />
+            ) : null}
+          </View>
+        ) : null}
         <Field
           label="Tên chỗ ở"
           value={name}
@@ -516,6 +558,17 @@ export function StaySheet({ visible, editor }: { visible: boolean; editor: Extra
 /* ------------------------------------------------------------------ styles */
 
 const styles = StyleSheet.create({
+  payBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+    padding: 14,
+    borderRadius: 16,
+    backgroundColor: '#F1EEFF',
+  },
+  payLabel: { fontFamily: font.semibold, fontSize: 12, color: colors.muted },
+  payValue: { fontFamily: font.extrabold, fontSize: 16, color: colors.ink },
+  payPer: { fontFamily: font.semibold, fontSize: 12, color: colors.inkSoft },
   card: { backgroundColor: '#fff', borderRadius: 22, padding: 14, gap: 12, ...shadow.card },
   head: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   headIcon: {

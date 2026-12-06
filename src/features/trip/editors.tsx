@@ -413,8 +413,8 @@ function ExpenseSheet({ visible, editor }: { visible: boolean; editor: Extract<E
 
   const [mode, setMode] = useState<'act' | 'est'>(editor.planned ? 'est' : 'act');
   const [amount, setAmount] = useState(e ? String(e.amount) : '');
-  const [cat, setCat] = useState<Category>(e?.category ?? act?.category ?? 'eat');
-  const [title, setTitle] = useState(e?.title ?? act?.title ?? '');
+  const [cat, setCat] = useState<Category>(e?.category ?? act?.category ?? editor.category ?? 'eat');
+  const [title, setTitle] = useState(e?.title ?? act?.title ?? editor.title ?? '');
   const [day, setDay] = useState(
     e?.spent_on ?? act?.day ?? editor.day ?? (editor.now ? todayISO() : defaultDay(t.days)),
   );
@@ -425,7 +425,7 @@ function ExpenseSheet({ visible, editor }: { visible: boolean; editor: Extract<E
   const [payer, setPayer] = useState(e?.paid_by ?? t.me);
   const [split, setSplit] = useState<string[]>(e ? e.shares.map((s) => s.user_id) : memberIds);
   const [linkAct, setLinkAct] = useState<Activity | undefined>(act);
-  const [catPicked, setCatPicked] = useState(false);
+  const [catPicked, setCatPicked] = useState(!!editor.category);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const value = Number(amount || '0');

@@ -36,6 +36,9 @@ export type Editor = (
       time?: string;
       planned?: boolean;
       now?: boolean;
+      /** Prefill for a new entry, e.g. the room payment of a stay. */
+      title?: string;
+      category?: Category;
     }
   | { kind: 'place'; place?: Place; lat?: number; lng?: number; name?: string; address?: string; placeKind?: PlaceKind }
   | { kind: 'stay'; stay?: Stay; night?: string; placeId?: string }
