@@ -239,20 +239,22 @@ select
 from seed_items i join public.trips t on t.id = i.trip;
 
 -- One expense per activity that has been paid for, split equally between all members.
-insert into public.expenses (trip_id, title, amount, category, spent_on, paid_by, activity_id, note, created_by)
-select i.trip, i.title, i.act, i.cat, t.start_date + i.d, i.payer,
+insert into public.expenses (trip_id, title, amount, category, spent_on, spent_at, paid_by, activity_id, note, created_by)
+select i.trip, i.title, i.act, i.cat, t.start_date + i.d, i.t0, i.payer,
        ('b0000000-0000-4000-8000-' || lpad(i.n::text, 12, '0'))::uuid, null, i.payer
 from seed_items i join public.trips t on t.id = i.trip
 where i.act is not null;
 
--- A few small expenses that are not tied to a plan.
-insert into public.expenses (trip_id, title, amount, category, spent_on, paid_by, note, created_by) values
-  ('a0000000-0000-4000-8000-000000000001', 'Nước suối, khăn giấy', 85000, 'other', current_date - 2,
+-- A few small expenses that are not tied to a plan, logged on the spot.
+insert into public.expenses (trip_id, title, amount, category, spent_on, spent_at, paid_by, note, created_by) values
+  ('a0000000-0000-4000-8000-000000000001', 'Nước suối, khăn giấy', 85000, 'other', current_date - 2, '10:40',
      '33333333-3333-4333-8333-333333333333', 'Mua ở cửa hàng tiện lợi.', '33333333-3333-4333-8333-333333333333'),
-  ('a0000000-0000-4000-8000-000000000001', 'Gửi xe chợ đêm', 20000, 'go', current_date - 2,
+  ('a0000000-0000-4000-8000-000000000001', 'Gửi xe chợ đêm', 20000, 'go', current_date - 2, null,
      '11111111-1111-4111-8111-111111111111', null, '11111111-1111-4111-8111-111111111111'),
-  ('a0000000-0000-4000-8000-000000000001', 'Bánh tráng nướng Dì Đinh', 150000, 'eat', current_date,
-     '44444444-4444-4444-8444-444444444444', 'Ăn chiều.', '44444444-4444-4444-8444-444444444444');
+  ('a0000000-0000-4000-8000-000000000001', 'Bánh tráng nướng Dì Đinh', 150000, 'eat', current_date, '17:20',
+     '44444444-4444-4444-8444-444444444444', 'Ăn chiều.', '44444444-4444-4444-8444-444444444444'),
+  ('a0000000-0000-4000-8000-000000000001', 'Chè Hiển', 60000, 'eat', current_date, '14:10',
+     '11111111-1111-4111-8111-111111111111', 'Tạt vào sau bữa trưa.', '11111111-1111-4111-8111-111111111111');
 
 insert into public.expense_shares (expense_id, trip_id, user_id)
 select e.id, e.trip_id, m.user_id

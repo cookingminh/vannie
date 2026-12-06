@@ -201,10 +201,16 @@ export function TripMap({
       cb.current.onViewChange?.([b.getWest(), b.getSouth(), b.getEast(), b.getNorth()]);
     });
     mapRef.current = map;
-    const ro = new ResizeObserver(() => map.invalidateSize());
+    // Skip resizes while detached: Leaflet throws if it measures a map that is going away.
+    const ro = new ResizeObserver(() => {
+      if (mapRef.current === map && el.isConnected && el.clientWidth > 0) map.invalidateSize();
+    });
     ro.observe(el);
     return () => {
       ro.disconnect();
+      // Stop any fly/zoom animation first, or its next frame runs against a removed map.
+      map.stop();
+      map.off();
       map.remove();
       mapRef.current = null;
     };

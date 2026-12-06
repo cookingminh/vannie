@@ -17,7 +17,16 @@ import type { Activity, Category, Expense, Place, PlaceKind, TripInvite, TripMem
 /** What the shared editor sheets can open with. */
 export type Editor = (
   | { kind: 'activity'; activity?: Activity; day?: string; placeId?: string; start?: string; end?: string }
-  | { kind: 'expense'; expense?: Expense; activity?: Activity; day?: string; planned?: boolean; now?: boolean }
+  | {
+      kind: 'expense';
+      expense?: Expense;
+      activity?: Activity;
+      day?: string;
+      /** Prefilled clock time (HH:MM), e.g. from tapping the spending column. */
+      time?: string;
+      planned?: boolean;
+      now?: boolean;
+    }
   | { kind: 'place'; place?: Place; lat?: number; lng?: number; name?: string; address?: string; placeKind?: PlaceKind }
   | { kind: 'budget' }
 ) & { seq?: number };

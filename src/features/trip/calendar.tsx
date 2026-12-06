@@ -7,13 +7,14 @@ import { Glow } from '@/components/surface';
 import { PaperPlane } from '@/components/brand';
 import { Icon, type IconName } from '@/components/icon';
 import { SuitcaseArt } from '@/components/illustrations';
+import { Sheet } from '@/components/sheet';
 import { Button, EmptyState } from '@/components/ui';
 import { CATEGORIES, CATEGORY_ORDER } from '@/lib/categories';
 import { addDays, dayLabel, dayShort, dow, fromMin, hhmm, monthLabel, nowMinutes, toMin, todayISO } from '@/lib/dates';
 import { formatMoney, formatMoneyShort, parseISODate, toISODate } from '@/lib/format';
 import { distanceM, formatDistance } from '@/lib/geo';
 import { colors, font, palette, shadow } from '@/lib/theme';
-import type { Activity, Category } from '@/lib/types';
+import type { Activity, Category, Expense } from '@/lib/types';
 
 import { PageTitle } from './bits';
 import { JourneyView } from './journey';
@@ -30,6 +31,7 @@ const MODES: { value: Mode; label: string; icon: IconName }[] = [
 
 const PX = 60; // px per hour in the day grid
 const GUTTER = 52;
+const FOLD = 30; // px for a folded run of empty hours
 
 /** Brighter category colours for fills (the CATEGORIES colours are tuned for text). */
 const VIVID: Record<Category, string> = {
@@ -268,12 +270,7 @@ function DayView({ day, setDay, wide }: { day: string; setDay: (d: string) => vo
 
   const nextUp = day === today ? <NextUp timed={d.timed} now={now} /> : null;
   const grid = <HourGrid day={day} timed={d.timed} now={now} />;
-  const mix = (
-    <>
-      <JournalCard day={day} log={d.log} />
-      <MixCard estBy={d.estBy} spentBy={d.spentBy} />
-    </>
-  );
+  const mix = <MixCard estBy={d.estBy} spentBy={d.spentBy} />;
   const untimed = d.untimed.length ? <UntimedCard list={d.untimed} /> : null;
 
   return (
@@ -575,62 +572,6 @@ function UntimedCard({ list }: { list: Activity[] }) {
   );
 }
 
-/** Everything spent that day, by time: planned costs and the snack bought on the way. */
-function JournalCard({ day, log }: { day: string; log: DayInfo['log'] }) {
-  const t = useTrip();
-  const total = log.reduce((s, e) => s + e.amount, 0);
-  return (
-    <View style={styles.card}>
-      <View style={styles.cardHead}>
-        <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={styles.cardTitle}>Nhật kí chi tiêu</Text>
-          <Text style={styles.cardHint}>
-            {log.length ? `${log.length} khoản · ${formatMoney(total)}` : 'Chưa ghi khoản nào trong ngày'}
-          </Text>
-        </View>
-        {t.canEdit ? (
-          <Pressable
-            accessibilityRole="button"
-            onPress={() =>
-              day === todayISO() ? t.openEditor({ kind: 'expense', now: true }) : t.openEditor({ kind: 'expense', day })
-            }
-            style={({ pressed }) => [styles.addBtn, { backgroundColor: palette.coral }, pressed && { opacity: 0.85 }]}>
-            <Icon name="plus" size={15} color="#fff" strokeWidth={2.8} />
-            <Text style={styles.addBtnText}>Ghi</Text>
-          </Pressable>
-        ) : null}
-      </View>
-      {log.map((e, i) => {
-        const act = e.activity_id ? t.activities.find((a) => a.id === e.activity_id) : undefined;
-        return (
-          <Pressable
-            key={e.id}
-            accessibilityRole="button"
-            onPress={() => t.openEditor({ kind: 'expense', expense: e })}
-            style={({ pressed, hovered }) => [styles.logRow, (pressed || hovered) && { backgroundColor: colors.bg }]}>
-            <View style={{ alignItems: 'center', width: 42 }}>
-              <Text style={styles.logTime}>{hhmm(e.spent_at) || '--:--'}</Text>
-              {i < log.length - 1 ? <View style={styles.logRail} /> : null}
-            </View>
-            <View style={[styles.catChip, { backgroundColor: vivid(e.category) }]}>
-              <Icon name={CATEGORIES[e.category].icon} size={12} color="#fff" />
-            </View>
-            <View style={{ flex: 1, minWidth: 0 }}>
-              <Text style={styles.logTitle} numberOfLines={1}>
-                {e.title}
-              </Text>
-              <Text style={styles.logSub} numberOfLines={1}>
-                {act ? `Theo kế hoạch: ${act.title}` : 'Ngoài kế hoạch'} · {t.memberName(e.paid_by)} trả
-              </Text>
-            </View>
-            <Text style={[styles.logMoney, !act && { color: palette.coralDark }]}>{formatMoneyShort(e.amount)}</Text>
-          </Pressable>
-        );
-      })}
-    </View>
-  );
-}
-
 function MixCard({
   estBy,
   spentBy,
@@ -677,22 +618,121 @@ function MixCard({
   );
 }
 
+/** Width of the spending column for a given grid width. */
+function moneyLaneW(w: number) {
+  return w >= 760 ? 250 : w >= 560 ? 210 : w >= 420 ? 150 : 118;
+}
+
+type LedgerItem =
+  | { kind: 'act'; key: string; a: Activity; xs: Expense[]; want: number; top: number; h: number }
+  | { kind: 'extra'; key: string; e: Expense; want: number; top: number; h: number };
+
+/**
+ * The day, hour by hour, as two columns: the plan on the left and what was actually spent on the
+ * right. Each activity gets a money card at the same height; unplanned spending (a snack on the way)
+ * shows up in the money column at the time it was logged.
+ */
 function HourGrid({ day, timed, now }: { day: string; timed: Activity[]; now: number }) {
   const t = useTrip();
   const today = todayISO();
-  const { h0, h1 } = hourRange(timed);
-  const L = lanes(timed);
-  const height = (h1 - h0) * PX;
-  const showNow = day === today && now >= h0 * 60 && now <= h1 * 60;
   const [width, setWidth] = useState(0);
+  const [spendFor, setSpendFor] = useState<Activity | null>(null);
+
+  const dayExps = t.expenses.filter((e) => e.spent_on === day);
+  const extras = dayExps.filter((e) => !e.activity_id && e.spent_at);
+  const loose = dayExps.filter((e) => !e.activity_id && !e.spent_at);
+  const byAct = new Map<string, Expense[]>();
+  for (const e of dayExps) {
+    if (!e.activity_id) continue;
+    byAct.set(e.activity_id, [...(byAct.get(e.activity_id) ?? []), e]);
+  }
+  for (const xs of byAct.values()) xs.sort((a, b) => (a.spent_at ?? '99').localeCompare(b.spent_at ?? '99'));
+
+  let { h0, h1 } = hourRange(timed);
+  for (const e of extras) {
+    const m = toMin(e.spent_at)!;
+    h0 = Math.min(h0, Math.floor(m / 60));
+    h1 = Math.min(24, Math.max(h1, Math.floor(m / 60) + 1));
+  }
+  const L = lanes(timed);
+  const showNow = day === today && now >= h0 * 60 && now <= h1 * 60;
   const placeOf = (id: string | null) => (id ? t.places.find((p) => p.id === id) : undefined);
+
+  // Fold runs of three or more empty hours into one short row, so the day reads at a glance.
+  const busy = (h: number) =>
+    timed.some((a) => {
+      const s0 = toMin(a.start_time)!;
+      const e0 = Math.max(toMin(a.end_time) ?? s0 + 60, s0 + 30);
+      return s0 < (h + 1) * 60 && e0 > h * 60;
+    }) ||
+    extras.some((e) => Math.floor(toMin(e.spent_at)! / 60) === h) ||
+    (showNow && Math.floor(now / 60) === h);
+  const rows: { h: number; span: number; top: number; height: number }[] = [];
+  let gridH = 0;
+  for (let h = h0; h < h1;) {
+    let k = h;
+    while (k < h1 && !busy(k)) k++;
+    if (k - h >= 3) {
+      rows.push({ h, span: k - h, top: gridH, height: FOLD });
+      gridH += FOLD;
+      h = k;
+    } else {
+      rows.push({ h, span: 1, top: gridH, height: PX });
+      gridH += PX;
+      h++;
+    }
+  }
+  const yOf = (m: number) => {
+    const r = rows.find((x) => m < (x.h + x.span) * 60) ?? rows[rows.length - 1];
+    if (!r) return 0;
+    return r.top + (Math.min(Math.max(m - r.h * 60, 0), r.span * 60) / (r.span * 60)) * r.height;
+  };
+
+  const gut = width && width < 420 ? 44 : GUTTER;
+  const mW = moneyLaneW(width);
+  const planW = Math.max(0, width - gut - mW - 10);
+  const mL = gut + planW + 10;
+  const compact = mW < 170;
+
+  // Lay the money column out top to bottom, nudging cards down so none overlap.
+  const items: LedgerItem[] = [
+    ...timed.map((a) => ({
+      kind: 'act' as const,
+      key: a.id,
+      a,
+      xs: byAct.get(a.id) ?? [],
+      want: yOf(toMin(a.start_time)!) + 2,
+      top: 0,
+      h: compact ? 54 : 58,
+    })),
+    ...extras.map((e) => ({
+      kind: 'extra' as const,
+      key: `x${e.id}`,
+      e,
+      want: yOf(toMin(e.spent_at)!) - (compact ? 20 : 15),
+      top: 0,
+      h: compact ? 40 : 34,
+    })),
+  ].sort((a, b) => a.want - b.want);
+  let floor = 0;
+  for (const it of items) {
+    it.top = Math.max(it.want, floor);
+    floor = it.top + it.h + 6;
+  }
+  const height = Math.max(gridH, floor);
+
+  const daySpent = dayExps.reduce((s, e) => s + e.amount, 0);
+  const dayEst = timed.reduce((s, a) => s + a.est_cost, 0);
+  const totalTone = moneyTone(daySpent, dayEst);
 
   return (
     <View style={styles.card}>
       <View style={styles.cardHead}>
         <View style={{ flex: 1, minWidth: 0 }}>
           <Text style={styles.cardTitle}>Theo giờ</Text>
-          <Text style={styles.cardHint}>{t.canEdit ? 'Chạm giờ trống để thêm' : 'Chạm hoạt động để xem'}</Text>
+          <Text style={styles.cardHint}>
+            {t.canEdit ? 'Chạm giờ trống để thêm hoạt động, cột phải để ghi chi tiêu' : 'Chạm để xem chi tiết'}
+          </Text>
         </View>
         {t.canEdit ? (
           <Pressable
@@ -705,7 +745,7 @@ function HourGrid({ day, timed, now }: { day: string; timed: Activity[]; now: nu
         ) : null}
       </View>
 
-      {timed.length === 0 ? (
+      {timed.length === 0 && extras.length === 0 ? (
         <View style={styles.emptyDay}>
           <View style={styles.emptyIcon}>
             <Icon name="sun" size={26} color={palette.sunDark} />
@@ -714,180 +754,644 @@ function HourGrid({ day, timed, now }: { day: string; timed: Activity[]; now: nu
           <Text style={styles.emptyText}>Chưa có hoạt động nào được xếp giờ.</Text>
         </View>
       ) : (
-        <View
-          style={{ height, position: 'relative', marginTop: 12, marginBottom: 4 }}
-          onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
-          {Array.from({ length: h1 - h0 + 1 }, (_, i) => h0 + i).map((h) => {
-            const night = h < 6 || h >= 18;
-            return (
-              <Pressable
-                key={h}
-                disabled={!t.canEdit || h === h1}
-                accessibilityLabel={`Thêm hoạt động lúc ${h}:00`}
-                onPress={() => t.openEditor({ kind: 'activity', day, start: fromMin(h * 60) })}
-                style={({ pressed }) => [
-                  styles.hourRow,
-                  { top: (h - h0) * PX, height: h === h1 ? 1 : PX },
-                  pressed && h !== h1 ? { backgroundColor: palette.purpleLight } : null,
-                ]}>
-                <View style={styles.hourLabelBox}>
-                  <Text style={[styles.hourLabel, night && { color: '#8C84D6' }]}>
-                    {String(h % 24).padStart(2, '0')}:00
-                  </Text>
-                  {h === 6 ? (
-                    <Icon name="sun" size={11} color={palette.sun} />
-                  ) : h === 18 ? (
-                    <Icon name="moon" size={11} color="#8C84D6" />
-                  ) : null}
-                </View>
-                <View style={[styles.hourLine, night && h !== h1 && styles.hourNight]} />
-              </Pressable>
-            );
-          })}
-
-          {width > 0
-            ? timed.slice(1).map((b, i) => {
-                const a = timed[i];
-                const pa = placeOf(a.place_id);
-                const pb = placeOf(b.place_id);
-                const end = toMin(a.end_time) ?? (toMin(a.start_time) ?? 0) + 60;
-                const gap = (toMin(b.start_time) ?? 0) - end;
-                if (!pa || !pb || pa.id === pb.id || gap < 40) return null;
-                const m = distanceM(pa, pb) * 1.3;
-                const mins = m < 900 ? Math.max(2, Math.round(m / 80)) : Math.round(m / 420) + 3;
-                return (
-                  <View
-                    key={`leg${b.id}`}
-                    pointerEvents="none"
-                    style={[styles.gapLeg, { top: ((end + gap / 2 - h0 * 60) * PX) / 60 - 12 }]}>
-                    <Icon name={m < 900 ? 'walk' : 'catGo'} size={12} color={palette.skyDark} />
-                    <Text style={styles.gapLegText}>
-                      {formatDistance(m / 1.3)} · {mins} phút {m < 900 ? 'đi bộ' : 'đi xe'}
-                    </Text>
-                  </View>
-                );
-              })
-            : null}
-
-          {width > 0
-            ? timed.map((a) => {
-                const st = toMin(a.start_time)!;
-                const en = Math.max(toMin(a.end_time) ?? st + 60, st + 30);
-                const ln = L[a.id];
-                const colW = (width - GUTTER) / ln.n;
-                const c = CATEGORIES[a.category];
-                const actual = t.actualByActivity.get(a.id);
-                const done = actual != null;
-                const h = Math.max(46, ((en - st) * PX) / 60 - 4);
-                const place = placeOf(a.place_id);
-                const ended = day < today || (day === today && now >= en);
-                const live = day === today && now >= st && now < en;
-                const narrow = colW < 160;
-                return (
-                  <View
-                    key={a.id}
-                    style={{
-                      position: 'absolute',
-                      left: GUTTER + colW * ln.lane,
-                      width: colW - 4,
-                      top: ((st - h0 * 60) * PX) / 60 + 2,
-                      height: h,
-                    }}>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={`${hhmm(a.start_time)} ${a.title}`}
-                      onPress={() => t.openEditor({ kind: 'activity', activity: a })}
-                      style={({ pressed }) => [
-                        styles.block,
-                        done
-                          ? { backgroundColor: c.bg, borderColor: c.bg }
-                          : { backgroundColor: '#fff', borderColor: `${vivid(a.category)}AA`, borderStyle: 'dashed' },
-                        live && styles.blockLive,
-                        { opacity: pressed ? 0.85 : 1 },
-                      ]}>
-                      <View style={[styles.stripe, { backgroundColor: vivid(a.category) }]} />
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                        <View style={[styles.blockChip, { backgroundColor: vivid(a.category) }]}>
-                          <Icon
-                            name={ended ? 'check' : c.icon}
-                            size={11}
-                            color="#fff"
-                            strokeWidth={ended ? 3.2 : 2.2}
-                          />
-                        </View>
-                        <Text style={[styles.blockRange, { color: c.color }]} numberOfLines={1}>
-                          {hhmm(a.start_time)}
-                          {a.end_time ? `–${hhmm(a.end_time)}` : ''}
-                        </Text>
-                        {live ? (
-                          <View style={styles.liveTag}>
-                            <Text style={styles.liveTagText}>Đang diễn ra</Text>
-                          </View>
-                        ) : null}
-                        <View style={{ flex: 1 }} />
-                        {!narrow || h > 70 ? (
-                          <Text
-                            style={[
-                              styles.blockMoney,
-                              done ? { color: c.color } : { color: palette.sunDark, backgroundColor: palette.sunLight },
-                            ]}
-                            numberOfLines={1}>
-                            {done ? formatMoneyShort(actual) : a.est_cost ? `~${formatMoneyShort(a.est_cost)}` : 'Free'}
-                          </Text>
-                        ) : null}
-                      </View>
-                      <Text style={styles.blockTitle} numberOfLines={h > 84 ? 2 : 1}>
-                        {a.title}
-                      </Text>
-                      {h > 66 && (place || a.note) ? (
-                        <Text style={styles.blockNote} numberOfLines={h > 110 ? 2 : 1}>
-                          {place ? (
-                            <Text style={{ color: colors.accent, fontFamily: font.bold }}>{place.name}</Text>
-                          ) : null}
-                          {place && a.note ? ' · ' : ''}
-                          {a.note}
-                        </Text>
-                      ) : null}
-                    </Pressable>
-                  </View>
-                );
-              })
-            : null}
-
-          {/* Unplanned spending logged with a time: coins on the right edge. */}
-          {width > 0
-            ? t.expenses
-                .filter((e) => e.spent_on === day && e.spent_at && !e.activity_id)
-                .map((e) => {
-                  const m = toMin(e.spent_at)!;
-                  if (m < h0 * 60 || m > h1 * 60) return null;
-                  return (
-                    <Pressable
-                      key={`x${e.id}`}
-                      accessibilityRole="button"
-                      accessibilityLabel={`${hhmm(e.spent_at)} ${e.title} ${formatMoneyShort(e.amount)}`}
-                      onPress={() => t.openEditor({ kind: 'expense', expense: e })}
-                      style={[styles.coin, { top: ((m - h0 * 60) * PX) / 60 - 11 }]}>
-                      <Icon name="wallet" size={11} color="#fff" strokeWidth={2.6} />
-                      <Text style={styles.coinText} numberOfLines={1}>
-                        {formatMoneyShort(e.amount)}
-                      </Text>
-                    </Pressable>
-                  );
-                })
-            : null}
-
-          {showNow ? (
-            <View pointerEvents="none" style={[styles.nowLine, { top: ((now - h0 * 60) * PX) / 60 }]}>
-              <Animated.View entering={ZoomIn} style={styles.nowDot} />
-              <Text style={styles.nowText}>{fromMin(now)}</Text>
+        <>
+          {width > 0 ? (
+            <View style={[lg.heads, { paddingLeft: gut }]}>
+              <View style={[lg.head, { width: planW }]}>
+                <View style={[lg.headDot, { backgroundColor: palette.purple }]} />
+                <Text style={lg.headText}>Kế hoạch</Text>
+                <Text style={lg.headSub}>{timed.length}</Text>
+              </View>
+              <View style={[lg.head, lg.headMoney, { width: mW }]}>
+                <Icon name="wallet" size={13} color={palette.coralDark} strokeWidth={2.4} />
+                {!compact ? <Text style={[lg.headText, { color: palette.coralDark }]}>Chi tiêu</Text> : null}
+                <View style={{ flex: 1 }} />
+                <Text style={[lg.headTotal, { color: totalTone.fg }]} numberOfLines={1}>
+                  {formatMoneyShort(daySpent)}
+                </Text>
+              </View>
             </View>
           ) : null}
-        </View>
+
+          <View
+            style={{ height, position: 'relative', marginTop: 10, marginBottom: 4 }}
+            onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+            {[...rows, { h: h1, span: 0, top: gridH, height: 1 }].map(({ h, span, top, height: rh }) => {
+              const night = h < 6 || h >= 18;
+              const last = h === h1;
+              return (
+                <Pressable
+                  key={h}
+                  disabled={!t.canEdit || last}
+                  accessibilityLabel={`Thêm hoạt động lúc ${h}:00`}
+                  onPress={() => t.openEditor({ kind: 'activity', day, start: fromMin(h * 60) })}
+                  style={({ pressed, hovered }) => [
+                    styles.hourRow,
+                    { top, height: rh, right: width ? mW + 10 : 0 },
+                    (pressed || hovered) && !last && t.canEdit ? { backgroundColor: '#F5F2FF' } : null,
+                  ]}>
+                  <View style={[styles.hourLabelBox, { width: gut - 6 }]}>
+                    <Text style={[styles.hourLabel, night && { color: '#8C84D6' }]}>
+                      {String(h % 24).padStart(2, '0')}:00
+                    </Text>
+                    {h === 6 ? (
+                      <Icon name="sun" size={11} color={palette.sun} />
+                    ) : h === 18 ? (
+                      <Icon name="moon" size={11} color="#8C84D6" />
+                    ) : null}
+                  </View>
+                  {span > 1 ? (
+                    <View style={lg.fold}>
+                      <View style={lg.foldLine} />
+                      <Text style={lg.foldText} numberOfLines={1}>
+                        Trống {span} tiếng{compact ? '' : ` · đến ${String(h + span).padStart(2, '0')}:00`}
+                      </Text>
+                      <View style={lg.foldLine} />
+                    </View>
+                  ) : (
+                    <View style={[styles.hourLine, night && !last && [styles.hourNight, { height: rh }]]} />
+                  )}
+                </Pressable>
+              );
+            })}
+
+            {/* The spending column: a warm receipt-paper strip; tap an hour to log money then. */}
+            {width > 0 ? (
+              <View style={[lg.band, { left: mL - 4, width: mW + 4, height }]}>
+                {rows.map(({ h, top, height: rh }) => (
+                  <Pressable
+                    key={h}
+                    disabled={!t.canEdit}
+                    accessibilityLabel={`Ghi chi tiêu lúc ${h}:00`}
+                    onPress={() => t.openEditor({ kind: 'expense', day, time: fromMin(h * 60) })}
+                    style={({ hovered, pressed }) => [
+                      lg.bandCell,
+                      { top, height: rh },
+                      (hovered || pressed) && t.canEdit ? lg.bandCellHover : null,
+                    ]}>
+                    {({ hovered }) =>
+                      hovered && t.canEdit ? (
+                        <View style={lg.bandHint}>
+                          <Icon name="plus" size={11} color={palette.coralDark} strokeWidth={2.8} />
+                          <Text style={lg.bandHintText}>Ghi lúc {String(h).padStart(2, '0')}:00</Text>
+                        </View>
+                      ) : null
+                    }
+                  </Pressable>
+                ))}
+              </View>
+            ) : null}
+
+            {width > 0
+              ? timed.slice(1).map((b, i) => {
+                  const a = timed[i];
+                  const pa = placeOf(a.place_id);
+                  const pb = placeOf(b.place_id);
+                  const end = toMin(a.end_time) ?? (toMin(a.start_time) ?? 0) + 60;
+                  const gap = (toMin(b.start_time) ?? 0) - end;
+                  if (!pa || !pb || pa.id === pb.id || gap < 40) return null;
+                  const m = distanceM(pa, pb) * 1.3;
+                  const mins = m < 900 ? Math.max(2, Math.round(m / 80)) : Math.round(m / 420) + 3;
+                  return (
+                    <View
+                      key={`leg${b.id}`}
+                      pointerEvents="none"
+                      style={[styles.gapLeg, { left: gut + 10, maxWidth: planW - 14, top: yOf(end + gap / 2) - 12 }]}>
+                      <Icon name={m < 900 ? 'walk' : 'catGo'} size={12} color={palette.skyDark} />
+                      <Text style={styles.gapLegText} numberOfLines={1}>
+                        {formatDistance(m / 1.3)} · {mins} phút {m < 900 ? 'đi bộ' : 'đi xe'}
+                      </Text>
+                    </View>
+                  );
+                })
+              : null}
+
+            {/* Dotted ties from each plan block to its money card. */}
+            {width > 0
+              ? items.map((it) => {
+                  if (it.kind !== 'act') return null;
+                  const ln = L[it.a.id];
+                  const st = toMin(it.a.start_time)!;
+                  const en = Math.max(toMin(it.a.end_time) ?? st + 60, st + 30);
+                  const bTop = yOf(st) + 2;
+                  const bH = Math.max(46, ((en - st) * PX) / 60 - 4);
+                  const y = it.top + 18;
+                  if (ln.lane !== ln.n - 1 || y > bTop + bH - 6) return null;
+                  const x0 = gut + planW - 4;
+                  return (
+                    <View
+                      key={`tie${it.key}`}
+                      pointerEvents="none"
+                      style={[lg.tie, { left: x0, width: mL - x0, top: y, borderColor: `${vivid(it.a.category)}99` }]}
+                    />
+                  );
+                })
+              : null}
+
+            {width > 0
+              ? timed.map((a) => {
+                  const st = toMin(a.start_time)!;
+                  const en = Math.max(toMin(a.end_time) ?? st + 60, st + 30);
+                  const ln = L[a.id];
+                  const colW = (planW + 4) / ln.n;
+                  const c = CATEGORIES[a.category];
+                  const done = (byAct.get(a.id)?.length ?? 0) > 0;
+                  const h = Math.max(46, ((en - st) * PX) / 60 - 4);
+                  const place = placeOf(a.place_id);
+                  const ended = day < today || (day === today && now >= en);
+                  const live = day === today && now >= st && now < en;
+                  return (
+                    <View
+                      key={a.id}
+                      style={{
+                        position: 'absolute',
+                        left: gut + colW * ln.lane,
+                        width: colW - 4,
+                        top: yOf(st) + 2,
+                        height: h,
+                      }}>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={`${hhmm(a.start_time)} ${a.title}`}
+                        onPress={() => t.openEditor({ kind: 'activity', activity: a })}
+                        style={({ pressed, hovered }) => [
+                          styles.block,
+                          done || ended
+                            ? { backgroundColor: c.bg, borderColor: c.bg }
+                            : { backgroundColor: '#fff', borderColor: `${vivid(a.category)}AA`, borderStyle: 'dashed' },
+                          live && styles.blockLive,
+                          hovered && lg.blockHover,
+                          { opacity: pressed ? 0.85 : 1 },
+                        ]}>
+                        <View style={[styles.stripe, { backgroundColor: vivid(a.category) }]} />
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                          <View style={[styles.blockChip, { backgroundColor: vivid(a.category) }]}>
+                            <Icon
+                              name={ended ? 'check' : c.icon}
+                              size={11}
+                              color="#fff"
+                              strokeWidth={ended ? 3.2 : 2.2}
+                            />
+                          </View>
+                          <Text style={[styles.blockRange, { color: c.color }]} numberOfLines={1}>
+                            {hhmm(a.start_time)}
+                            {a.end_time && colW >= 190 ? `–${hhmm(a.end_time)}` : ''}
+                          </Text>
+                          {live ? (
+                            <View style={styles.liveTag}>
+                              <Text style={styles.liveTagText}>Đang diễn ra</Text>
+                            </View>
+                          ) : null}
+                        </View>
+                        <Text style={styles.blockTitle} numberOfLines={h > 84 ? 2 : 1}>
+                          {a.title}
+                        </Text>
+                        {h > 66 && (place || a.note) ? (
+                          <Text style={styles.blockNote} numberOfLines={h > 110 ? 2 : 1}>
+                            {place ? (
+                              <Text style={{ color: colors.accent, fontFamily: font.bold }}>{place.name}</Text>
+                            ) : null}
+                            {place && a.note ? ' · ' : ''}
+                            {a.note}
+                          </Text>
+                        ) : null}
+                      </Pressable>
+                    </View>
+                  );
+                })
+              : null}
+
+            {width > 0
+              ? items.map((it) =>
+                  it.kind === 'act' ? (
+                    <MoneyCard
+                      key={it.key}
+                      a={it.a}
+                      xs={it.xs}
+                      day={day}
+                      now={now}
+                      compact={compact}
+                      style={{ left: mL, width: mW - 6, top: it.top, height: it.h }}
+                      onPress={() =>
+                        it.xs.length || !t.canEdit
+                          ? setSpendFor(it.a)
+                          : t.openEditor({ kind: 'expense', activity: it.a })
+                      }
+                    />
+                  ) : (
+                    <ExtraCard
+                      key={it.key}
+                      e={it.e}
+                      compact={compact}
+                      style={{ left: mL, width: mW - 6, top: it.top, height: it.h }}
+                    />
+                  ),
+                )
+              : null}
+
+            {showNow ? (
+              <View pointerEvents="none" style={[styles.nowLine, { left: gut - 8, top: yOf(now) }]}>
+                <Animated.View entering={ZoomIn} style={styles.nowDot} />
+                <Text style={[styles.nowText, lg.nowText, { left: -(gut - 4) }]}>{fromMin(now)}</Text>
+              </View>
+            ) : null}
+          </View>
+
+          {loose.length ? (
+            <View style={lg.loose}>
+              <Text style={lg.looseHead}>Chưa ghi giờ</Text>
+              {loose.map((e) => (
+                <Pressable
+                  key={e.id}
+                  accessibilityRole="button"
+                  onPress={() => t.openEditor({ kind: 'expense', expense: e })}
+                  style={({ hovered }) => [styles.logRow, hovered && { backgroundColor: colors.bg }]}>
+                  <View style={[styles.catChip, { backgroundColor: vivid(e.category) }]}>
+                    <Icon name={CATEGORIES[e.category].icon} size={12} color="#fff" />
+                  </View>
+                  <View style={{ flex: 1, minWidth: 0 }}>
+                    <Text style={styles.logTitle} numberOfLines={1}>
+                      {e.title}
+                    </Text>
+                    <Text style={styles.logSub} numberOfLines={1}>
+                      Ngoài kế hoạch · {t.memberName(e.paid_by)} trả
+                    </Text>
+                  </View>
+                  <Text style={[styles.logMoney, { color: palette.coralDark }]}>{formatMoneyShort(e.amount)}</Text>
+                </Pressable>
+              ))}
+            </View>
+          ) : null}
+        </>
       )}
+
+      <SpendSheet activity={spendFor} day={day} now={now} onClose={() => setSpendFor(null)} />
     </View>
   );
 }
+
+/** The money side of one activity: what it cost so far, against the plan. */
+function MoneyCard({
+  a,
+  xs,
+  day,
+  now,
+  compact,
+  style,
+  onPress,
+}: {
+  a: Activity;
+  xs: Expense[];
+  day: string;
+  now: number;
+  compact: boolean;
+  style: ViewStyle;
+  onPress: () => void;
+}) {
+  const today = todayISO();
+  const st = toMin(a.start_time)!;
+  const en = Math.max(toMin(a.end_time) ?? st + 60, st + 30);
+  const ended = day < today || (day === today && now >= en);
+  const spent = xs.reduce((s, e) => s + e.amount, 0);
+  const d = spent - a.est_cost;
+  const c = CATEGORIES[a.category];
+
+  let big: string;
+  let sub: string;
+  let tone: { bg: string; fg: string; border: string; dashed?: boolean };
+  let pill: { text: string; bg: string; fg: string } | null = null;
+  if (xs.length) {
+    big = formatMoneyShort(spent);
+    sub = xs.length > 1 ? `${xs.length} khoản · ${xs.map((e) => e.title).join(', ')}` : xs[0].title;
+    tone = { bg: '#fff', fg: colors.ink, border: `${vivid(a.category)}55` };
+    if (a.est_cost)
+      pill =
+        d > 0
+          ? { text: `+${formatMoneyShort(d)}`, bg: palette.coralLight, fg: palette.coralDark }
+          : { text: d === 0 ? 'Đúng' : `−${formatMoneyShort(-d)}`, bg: palette.mintLight, fg: palette.mintDark };
+  } else if (ended && a.est_cost) {
+    big = 'Chưa ghi';
+    sub = `Dự kiến ~${formatMoneyShort(a.est_cost)}`;
+    tone = { bg: '#FFF3EE', fg: palette.coralDark, border: `${palette.coral}88`, dashed: true };
+  } else {
+    big = a.est_cost ? `~${formatMoneyShort(a.est_cost)}` : 'Miễn phí';
+    sub = a.est_cost ? 'dự kiến' : 'không tốn đồng nào';
+    tone = { bg: 'rgba(255,255,255,0.7)', fg: colors.muted, border: '#E8DDCC', dashed: true };
+  }
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Chi tiêu cho ${a.title}: ${big}`}
+      onPress={onPress}
+      style={({ hovered, pressed }) => [
+        lg.money,
+        style,
+        { backgroundColor: tone.bg, borderColor: tone.border, borderStyle: tone.dashed ? 'dashed' : 'solid' },
+        xs.length ? shadow.card : null,
+        hovered && lg.moneyHover,
+        pressed && { transform: [{ scale: 0.98 }] },
+      ]}>
+      <View style={[lg.moneyDot, { backgroundColor: vivid(a.category) }]} />
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+        {!compact ? (
+          <View style={[lg.moneyIcon, { backgroundColor: xs.length ? c.bg : 'transparent' }]}>
+            <Icon
+              name={xs.length ? 'wallet' : ended ? 'plus' : 'clock'}
+              size={12}
+              color={xs.length ? c.color : tone.fg}
+              strokeWidth={2.4}
+            />
+          </View>
+        ) : null}
+        <Text style={[lg.moneyBig, { color: tone.fg }, compact && { fontSize: 14 }]} numberOfLines={1}>
+          {big}
+        </Text>
+        <View style={{ flex: 1 }} />
+        {pill && !compact ? (
+          <Text style={[lg.pill, { backgroundColor: pill.bg, color: pill.fg }]}>{pill.text}</Text>
+        ) : null}
+      </View>
+      <Text
+        style={[lg.moneySub, !xs.length && ended && a.est_cost ? { color: palette.coralDark } : null]}
+        numberOfLines={1}>
+        {sub}
+      </Text>
+    </Pressable>
+  );
+}
+
+/** Spending that wasn't in the plan, pinned at the time it was logged. */
+function ExtraCard({ e, compact, style }: { e: Expense; compact: boolean; style: ViewStyle }) {
+  const t = useTrip();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${hhmm(e.spent_at)} ${e.title} ${formatMoneyShort(e.amount)}`}
+      onPress={() => t.openEditor({ kind: 'expense', expense: e })}
+      style={({ hovered, pressed }) => [
+        lg.extra,
+        compact && { borderRadius: 14 },
+        style,
+        hovered && lg.moneyHover,
+        pressed && { transform: [{ scale: 0.98 }] },
+      ]}>
+      <View style={[lg.extraChip, { backgroundColor: vivid(e.category) }]}>
+        <Icon name={CATEGORIES[e.category].icon} size={11} color="#fff" />
+      </View>
+      {compact ? (
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={[lg.extraTitle, { fontSize: 11 }]} numberOfLines={1}>
+            {e.title}
+          </Text>
+          <Text style={[lg.extraMoney, { fontSize: 12 }]} numberOfLines={1}>
+            {formatMoneyShort(e.amount)} · {hhmm(e.spent_at)}
+          </Text>
+        </View>
+      ) : (
+        <>
+          <Text style={lg.extraTime}>{hhmm(e.spent_at)}</Text>
+          <Text style={lg.extraTitle} numberOfLines={1}>
+            {e.title}
+          </Text>
+          <Text style={lg.extraMoney} numberOfLines={1}>
+            {formatMoneyShort(e.amount)}
+          </Text>
+        </>
+      )}
+    </Pressable>
+  );
+}
+
+/** What exactly was spent on one activity, with a way to add more. */
+function SpendSheet({
+  activity,
+  day,
+  now,
+  onClose,
+}: {
+  activity: Activity | null;
+  day: string;
+  now: number;
+  onClose: () => void;
+}) {
+  const t = useTrip();
+  // Keep the last activity around while the sheet animates out.
+  const [shown, setShown] = useState<Activity | null>(activity);
+  if (activity && activity !== shown) setShown(activity);
+  const a = activity ?? shown;
+  if (!a) return null;
+  const c = CATEGORIES[a.category];
+  const xs = t.expenses
+    .filter((e) => e.activity_id === a.id)
+    .sort((x, y) => (x.spent_at ?? '99').localeCompare(y.spent_at ?? '99'));
+  const spent = xs.reduce((s, e) => s + e.amount, 0);
+  const est = a.est_cost;
+  const d = spent - est;
+  const max = Math.max(spent, est, 1);
+  const st = toMin(a.start_time) ?? 0;
+  const en = toMin(a.end_time) ?? st + 60;
+  const during = day === todayISO() && now >= st && now <= en + 30;
+  const go = (fn: () => void) => {
+    onClose();
+    fn();
+  };
+
+  return (
+    <Sheet
+      visible={!!activity}
+      onClose={onClose}
+      title="Chi tiêu của hoạt động"
+      footer={
+        t.canEdit ? (
+          <Button
+            title="Thêm chi tiêu cho hoạt động này"
+            icon="plus"
+            kind="coral"
+            onPress={() =>
+              go(() => t.openEditor({ kind: 'expense', activity: a, ...(during ? { time: fromMin(now) } : {}) }))
+            }
+          />
+        ) : undefined
+      }>
+      <View style={{ gap: 16 }}>
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => go(() => t.openEditor({ kind: 'activity', activity: a }))}
+          style={[lg.sheetAct, { backgroundColor: c.bg }]}>
+          <View style={[lg.sheetActIcon, { backgroundColor: vivid(a.category) }]}>
+            <Icon name={c.icon} size={18} color="#fff" />
+          </View>
+          <View style={{ flex: 1, minWidth: 0 }}>
+            <Text style={[lg.sheetActTime, { color: c.color }]}>
+              {hhmm(a.start_time)}
+              {a.end_time ? `–${hhmm(a.end_time)}` : ''} · {dayLabel(a.day)}
+            </Text>
+            <Text style={lg.sheetActTitle} numberOfLines={2}>
+              {a.title}
+            </Text>
+          </View>
+          <Icon name="edit" size={16} color={c.color} />
+        </Pressable>
+
+        <View style={{ flexDirection: 'row', gap: 10 }}>
+          <View style={lg.stat}>
+            <Text style={lg.statLabel}>Đã chi</Text>
+            <Text style={lg.statValue}>{formatMoney(spent)}</Text>
+          </View>
+          <View style={lg.stat}>
+            <Text style={lg.statLabel}>Dự kiến</Text>
+            <Text style={[lg.statValue, { color: colors.muted }]}>{est ? formatMoney(est) : 'Không đặt'}</Text>
+          </View>
+        </View>
+        {est ? (
+          <View style={{ gap: 6 }}>
+            <View style={lg.cmpTrack}>
+              <View
+                style={[lg.cmpBar, { width: `${(est / max) * 100}%`, backgroundColor: `${vivid(a.category)}33` }]}
+              />
+              <View
+                style={[
+                  lg.cmpBar,
+                  { width: `${(spent / max) * 100}%`, backgroundColor: d > 0 ? palette.coral : vivid(a.category) },
+                ]}
+              />
+            </View>
+            <Text style={[lg.cmpText, { color: d > 0 ? palette.coralDark : palette.mintDark }]}>
+              {!spent
+                ? 'Chưa ghi khoản nào'
+                : d > 0
+                  ? `Vượt dự kiến ${formatMoney(d)}`
+                  : d === 0
+                    ? 'Đúng như dự kiến'
+                    : `Còn dư ${formatMoney(-d)} so với dự kiến`}
+            </Text>
+          </View>
+        ) : null}
+
+        <View style={{ gap: 2 }}>
+          {xs.length ? (
+            xs.map((e, i) => (
+              <Pressable
+                key={e.id}
+                accessibilityRole="button"
+                onPress={() => go(() => t.openEditor({ kind: 'expense', expense: e }))}
+                style={({ hovered, pressed }) => [lg.sheetRow, (hovered || pressed) && { backgroundColor: colors.bg }]}>
+                <View style={{ alignItems: 'center', width: 44 }}>
+                  <Text style={styles.logTime}>{hhmm(e.spent_at) || '--:--'}</Text>
+                  {i < xs.length - 1 ? <View style={styles.logRail} /> : null}
+                </View>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={styles.logTitle} numberOfLines={1}>
+                    {e.title}
+                  </Text>
+                  <Text style={styles.logSub} numberOfLines={1}>
+                    {t.memberName(e.paid_by)} trả · chia {e.shares.length} người
+                  </Text>
+                </View>
+                <Text style={styles.logMoney}>{formatMoney(e.amount)}</Text>
+              </Pressable>
+            ))
+          ) : (
+            <Text style={lg.sheetEmpty}>Chưa có khoản nào. Ghi lại khi bạn trả tiền nhé.</Text>
+          )}
+        </View>
+      </View>
+    </Sheet>
+  );
+}
+
+const lg = StyleSheet.create({
+  heads: { flexDirection: 'row', gap: 10, marginTop: 4 },
+  head: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 4, height: 30 },
+  headMoney: {
+    backgroundColor: '#FFF1E6',
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    marginLeft: -4,
+  },
+  headDot: { width: 8, height: 8, borderRadius: 4 },
+  headText: { fontFamily: font.extrabold, fontSize: 12, letterSpacing: 0.2, color: colors.ink },
+  headSub: { fontFamily: font.bold, fontSize: 12, color: colors.muted },
+  headTotal: { fontFamily: font.display, fontSize: 15, letterSpacing: -0.3, flexShrink: 1 },
+  band: {
+    position: 'absolute',
+    top: 0,
+    borderRadius: 14,
+    backgroundColor: 'rgba(255,170,100,0.09)',
+    borderLeftWidth: 1.5,
+    borderLeftColor: 'rgba(255,107,74,0.18)',
+    borderStyle: 'dashed',
+    overflow: 'hidden',
+  },
+  bandCell: { position: 'absolute', left: 0, right: 0, height: PX, justifyContent: 'center', alignItems: 'center' },
+  bandCellHover: { backgroundColor: 'rgba(255,107,74,0.08)' },
+  bandHint: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  bandHintText: { fontFamily: font.bold, fontSize: 11, color: palette.coralDark },
+  nowText: { right: undefined, paddingHorizontal: 5, fontSize: 10 },
+  fold: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, height: FOLD },
+  foldLine: { flex: 1, height: 0, borderTopWidth: 1.5, borderStyle: 'dashed', borderColor: '#E3D9CB' },
+  foldText: { fontFamily: font.bold, fontSize: 11, color: colors.muted },
+  tie: { position: 'absolute', height: 0, borderTopWidth: 1.5, borderStyle: 'dashed', zIndex: 1 },
+  blockHover: { transform: [{ translateY: -1 }], boxShadow: '0 8px 18px -8px rgba(120,84,40,0.35)' },
+  money: {
+    position: 'absolute',
+    borderRadius: 14,
+    borderWidth: 1.5,
+    paddingLeft: 12,
+    paddingRight: 8,
+    paddingVertical: 7,
+    justifyContent: 'center',
+    gap: 2,
+    zIndex: 2,
+    transitionDuration: '160ms',
+  },
+  moneyHover: { transform: [{ translateY: -1 }], boxShadow: '0 10px 22px -10px rgba(120,84,40,0.4)' },
+  moneyDot: { position: 'absolute', left: 4, top: 10, bottom: 10, width: 3, borderRadius: 2 },
+  moneyIcon: { width: 20, height: 20, borderRadius: 7, alignItems: 'center', justifyContent: 'center' },
+  moneyBig: { fontFamily: font.display, fontSize: 16, letterSpacing: -0.3, flexShrink: 1 },
+  moneySub: { fontFamily: font.medium, fontSize: 11, color: colors.muted },
+  pill: {
+    fontFamily: font.extrabold,
+    fontSize: 10,
+    lineHeight: 18,
+    paddingHorizontal: 6,
+    borderRadius: 99,
+    overflow: 'hidden',
+  },
+  extra: {
+    position: 'absolute',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 8,
+    borderRadius: 99,
+    backgroundColor: '#FFE9E1',
+    borderWidth: 1.5,
+    borderColor: '#fff',
+    boxShadow: '0 6px 14px -6px rgba(255,107,74,0.5)',
+    zIndex: 3,
+    transitionDuration: '160ms',
+  },
+  extraChip: { width: 20, height: 20, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
+  extraTime: { fontFamily: font.extrabold, fontSize: 11, color: palette.coralDark },
+  extraTitle: { flex: 1, minWidth: 0, fontFamily: font.bold, fontSize: 12, color: colors.ink },
+  extraMoney: { fontFamily: font.display, fontSize: 13, color: palette.coralDark },
+  loose: { borderTopWidth: 1, borderTopColor: colors.line, paddingTop: 10, gap: 2 },
+  looseHead: { fontFamily: font.extrabold, fontSize: 12, color: colors.muted, marginBottom: 2 },
+  sheetAct: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: 18 },
+  sheetActIcon: { width: 40, height: 40, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  sheetActTime: { fontFamily: font.extrabold, fontSize: 12 },
+  sheetActTitle: { fontFamily: font.display, fontSize: 18, letterSpacing: -0.3, color: colors.ink },
+  stat: { flex: 1, backgroundColor: colors.bg, borderRadius: 16, padding: 12, gap: 2 },
+  statLabel: { fontFamily: font.medium, fontSize: 12, color: colors.muted },
+  statValue: { fontFamily: font.display, fontSize: 20, letterSpacing: -0.4, color: colors.ink },
+  cmpTrack: { height: 10, borderRadius: 5, backgroundColor: '#EFE7DB', overflow: 'hidden' },
+  cmpBar: { position: 'absolute', left: 0, top: 0, bottom: 0, borderRadius: 5 },
+  cmpText: { fontFamily: font.bold, fontSize: 12 },
+  sheetRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8, borderRadius: 12 },
+  sheetEmpty: { fontFamily: font.medium, fontSize: 13, color: colors.muted, paddingVertical: 8 },
+});
 
 /* ------------------------------------------------------------------ week */
 
