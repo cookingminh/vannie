@@ -482,12 +482,14 @@ function QuickLog({ day, now, stacked }: { day: string; now: number; stacked: bo
           ))}
         </View>
       ) : null}
+      {stacked && !error && !value ? null : (
       <Text style={[styles.quickHint, error ? { color: palette.coralDark } : null]} numberOfLines={2}>
         {error ??
           (value
             ? `${c.name} · ${formatMoney(value)} · ${when ? `lúc ${when}` : 'chưa ghi giờ'} · bạn trả, chia đều ${t.members.length} người`
             : `Ghi nhanh: bạn trả, chia đều cả nhóm${isToday ? ', giờ là bây giờ' : ''}. Hạng mục tự đoán theo tên, chạm biểu tượng để đổi.`)}
       </Text>
+      )}
     </View>
   );
 }
@@ -654,6 +656,22 @@ function ActRow({
         { flex: 1 },
         !wide && { padding: 6 },
       ]}>
+      {!wide && t.canEdit && !missing ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Ghi chi tiêu cho ${a.title}`}
+          hitSlop={8}
+          onPress={() =>
+            t.openEditor({
+              kind: 'expense',
+              activity: a,
+              ...(day === today && now >= start ? { time: fromMin(Math.min(now, end)) } : {}),
+            })
+          }
+          style={({ hovered, pressed }) => [styles.moneyPlus, (hovered || pressed) && { backgroundColor: '#FFD9CC' }]}>
+          <Icon name="plus" size={14} color={palette.coralDark} strokeWidth={3} />
+        </Pressable>
+      ) : null}
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={`Chi tiêu cho ${a.title}`}
@@ -710,7 +728,7 @@ function ActRow({
           compact={!wide}
         />
       ))}
-      {t.canEdit ? (
+      {t.canEdit && (wide || missing) ? (
         <View style={{ flexDirection: wide ? 'row' : 'column', gap: 6 }}>
           {missing ? (
             <Pressable
@@ -1239,7 +1257,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     transitionDuration: '140ms',
   },
-  quickHint: { fontFamily: font.medium, fontSize: 11, color: '#9A7B66', paddingHorizontal: 4 },
+  quickHint: { fontFamily: font.medium, fontSize: 11, color: '#7E624F', paddingHorizontal: 4 },
 
   empty: { alignItems: 'center', gap: 6, paddingVertical: 22 },
   emptyIcon: {
@@ -1269,7 +1287,19 @@ const styles = StyleSheet.create({
   colHeadBox: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   planTime: { fontFamily: font.display, fontSize: 13, letterSpacing: -0.2, color: colors.ink },
   planTitleSm: { fontSize: 14, lineHeight: 18 },
-  moneyHeadSm: { flexDirection: 'column', alignItems: 'flex-start', gap: 0, paddingHorizontal: 4 },
+  moneyPlus: {
+    position: 'absolute',
+    top: 6,
+    right: 6,
+    zIndex: 1,
+    width: 28,
+    height: 28,
+    borderRadius: 14,
+    backgroundColor: palette.coralLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  moneyHeadSm: { flexDirection: 'column', alignItems: 'flex-start', gap: 0, paddingLeft: 4, paddingRight: 30 },
   extraSm: {
     flex: 1,
     justifyContent: 'center',
@@ -1382,7 +1412,7 @@ const styles = StyleSheet.create({
   extraTag: { backgroundColor: palette.coralLight, borderRadius: 99, paddingHorizontal: 5 },
   extraTagText: { fontFamily: font.extrabold, fontSize: 9, lineHeight: 14, color: palette.coralDark },
   extraNote: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingLeft: 4 },
-  extraNoteText: { fontFamily: font.semibold, fontSize: 12, color: '#B8A99A', fontStyle: 'italic' },
+  extraNoteText: { fontFamily: font.semibold, fontSize: 12, color: '#8A7B6C', fontStyle: 'italic' },
   extraDash: { flex: 1, borderTopWidth: 1.5, borderStyle: 'dashed', borderColor: '#F3D5C8' },
 
   gap: { flexDirection: 'row', minHeight: 44 },
