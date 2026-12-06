@@ -339,6 +339,16 @@ function ExpenseSheet({ visible, editor }: { visible: boolean; editor: Extract<E
   const ro = !t.canEdit;
   const est = mode === 'act' ? (linkAct?.est_cost ?? 0) : 0;
   const narrow = useWindowDimensions().width < 700;
+  // A new entry whose time falls inside a planned activity: offer to count it there.
+  const at = toMin(time);
+  const hostAct =
+    !e && !linkAct && mode === 'act' && at != null
+      ? t.activities.find((x) => {
+          if (x.day !== day || !x.start_time) return false;
+          const s0 = toMin(x.start_time)!;
+          return at >= s0 && at < (toMin(x.end_time) ?? s0 + 60);
+        })
+      : undefined;
   // Nobody pays 45đ: a short number is almost always thousands.
   const tiny = value > 0 && value < 1000;
   const odd = mode === 'act' && looksOff(value, est) && value >= 1_000_000;
@@ -615,6 +625,21 @@ function ExpenseSheet({ visible, editor }: { visible: boolean; editor: Extract<E
             </Pressable>
           ) : null}
         </View>
+      ) : null}
+      {hostAct && !ro ? (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => {
+            setLinkAct(hostAct);
+            if (!catPicked) setCat(hostAct.category);
+          }}
+          style={({ hovered }) => [styles.linkSuggest, hovered && { backgroundColor: '#EEEBFF' }]}>
+          <Icon name="route" size={14} color={colors.blue} />
+          <Text style={{ flex: 1, fontFamily: font.semibold, fontSize: 13, color: '#4326D9' }} numberOfLines={1}>
+            Lúc {hhmm(time)} đang “{hostAct.title}”. Tính vào đó?
+          </Text>
+          <Text style={{ fontFamily: font.extrabold, fontSize: 12, color: colors.blue }}>Gắn</Text>
+        </Pressable>
       ) : null}
 
       {mode === 'act' ? (
@@ -929,6 +954,17 @@ const styles = StyleSheet.create({
     padding: 12,
   },
   amount: { textAlign: 'center', fontFamily: font.display, fontSize: 38, letterSpacing: -0.8 },
+  linkSuggest: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: '#C9C0FF',
+  },
   linkChip: {
     flexDirection: 'row',
     alignItems: 'center',
