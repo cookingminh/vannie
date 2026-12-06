@@ -16,8 +16,8 @@ function strength(pw: string): { level: 0 | 1 | 2 | 3; label: string; color: str
   if (pw.length >= 10) s++;
   if (/\d/.test(pw) && /[a-zA-Z]/.test(pw)) s++;
   if (pw.length < 6) return { level: 1, label: 'Quá ngắn', color: colors.red };
-  if (s <= 1) return { level: 1, label: 'Tạm được', color: '#E59A1A' };
-  if (s === 2) return { level: 2, label: 'Khá', color: '#E59A1A' };
+  if (s <= 1) return { level: 1, label: 'Tạm được', color: '#E0A800' };
+  if (s === 2) return { level: 2, label: 'Khá', color: '#E0A800' };
   return { level: 3, label: 'Mạnh', color: colors.green };
 }
 
@@ -56,7 +56,7 @@ export default function SignUp() {
       <AuthShell title="Kiểm tra hộp thư" subtitle="Còn một bước nữa thôi.">
         <Card style={{ alignItems: 'center', gap: 14, paddingVertical: 28 }}>
           <Animated.View entering={ZoomIn.springify()}>
-            <IconBubble name="mail" color={colors.green} bg="#E1F4EE" size={64} />
+            <IconBubble name="mail" color={colors.green} bg="#DCF7EE" size={64} />
           </Animated.View>
           <T variant="h3" style={{ textAlign: 'center' }}>
             Đã gửi email xác nhận tới
@@ -125,7 +125,7 @@ export default function SignUp() {
                     flex: 1,
                     height: 5,
                     borderRadius: 99,
-                    backgroundColor: i <= st.level ? st.color : '#E2E6EE',
+                    backgroundColor: i <= st.level ? st.color : '#E8E6F2',
                   }}
                 />
               ))}

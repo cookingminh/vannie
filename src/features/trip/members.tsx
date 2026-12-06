@@ -204,7 +204,7 @@ export function MembersTab() {
         <Appear index={2}>
           <View style={styles.nudge}>
             <Animated.View entering={ZoomIn.delay(250).springify()}>
-              <IconBubble name="sparkle" color={colors.accent} bg="#FDE7E2" size={44} />
+              <IconBubble name="sparkle" color={colors.accent} bg="#FFE8E1" size={44} />
             </Animated.View>
             <View style={{ flex: 1, gap: 2 }}>
               <T variant="h3">Chuyến đi đã sẵn sàng!</T>
@@ -364,7 +364,7 @@ export function MembersTab() {
                 <T variant="caps">Đang chờ ({invites.length})</T>
                 {invites.map((inv) => (
                   <Animated.View key={inv.id} entering={FadeInDown} exiting={FadeOut} style={styles.row}>
-                    <Icon name="clock" size={16} color="#B45309" />
+                    <Icon name="clock" size={16} color="#7A5200" />
                     <T style={{ flex: 1, fontSize: 14 }} numberOfLines={1}>
                       {inv.email}
                     </T>
@@ -389,8 +389,8 @@ export function MembersTab() {
               </View>
               <T style={styles.codeText}>{t.invite_code}</T>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-                <Icon name={copied ? 'check' : 'copy'} size={14} color={copied ? '#5EE0B8' : colors.mutedOnDark} />
-                <T style={{ fontFamily: font.semibold, fontSize: 12, color: copied ? '#5EE0B8' : colors.mutedOnDark }}>
+                <Icon name={copied ? 'check' : 'copy'} size={14} color={copied ? '#5BE3BC' : colors.mutedOnDark} />
+                <T style={{ fontFamily: font.semibold, fontSize: 12, color: copied ? '#5BE3BC' : colors.mutedOnDark }}>
                   {copied ? 'Đã sao chép' : 'Chạm để sao chép'}
                 </T>
               </View>
@@ -418,7 +418,7 @@ const styles = StyleSheet.create({
   heroSub: { fontFamily: font.semibold, fontSize: 14, color: 'rgba(255,255,255,0.92)' },
   statRow: {
     flexDirection: 'row',
-    backgroundColor: 'rgba(18,33,58,0.28)',
+    backgroundColor: 'rgba(28,24,56,0.28)',
     borderRadius: radius.md,
     padding: 12,
     gap: 8,
@@ -434,7 +434,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.lg,
     padding: 14,
     borderWidth: 1.5,
-    borderColor: '#F8D3CB',
+    borderColor: '#FFD3C7',
     borderStyle: 'dashed',
   },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8 },
@@ -461,7 +461,7 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: '#EAF0FC',
+    backgroundColor: '#EEEBFF',
     alignItems: 'center',
     justifyContent: 'center',
   },

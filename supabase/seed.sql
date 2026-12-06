@@ -45,15 +45,15 @@ from new_users;
 -- ---------------------------------------------------------------------------
 insert into public.trips (id, name, destination, start_date, end_date, budget_total, cover_color, invite_code, created_by) values
   ('a0000000-0000-4000-8000-000000000001', 'Đà Lạt cùng hội bạn', 'Đà Lạt, Lâm Đồng',
-     current_date - 2, current_date + 1, 21700000, '#1F4FD8', 'DALAT001', '11111111-1111-4111-8111-111111111111'),
+     current_date - 2, current_date + 1, 21700000, '#5B3DF5', 'DALAT001', '11111111-1111-4111-8111-111111111111'),
   ('a0000000-0000-4000-8000-000000000002', 'Tết ở Phú Quốc', 'Phú Quốc, Kiên Giang',
-     current_date + 40, current_date + 44, 35000000, '#C2410C', 'PHUQUOC2', '22222222-2222-4222-8222-222222222222'),
+     current_date + 40, current_date + 44, 35000000, '#FFC93C', 'PHUQUOC2', '22222222-2222-4222-8222-222222222222'),
   ('a0000000-0000-4000-8000-000000000003', 'Hội An cuối tuần', 'Hội An, Quảng Nam',
-     current_date - 60, current_date - 58, 8000000, '#0B7A66', 'HOIAN003', '11111111-1111-4111-8111-111111111111'),
+     current_date - 60, current_date - 58, 8000000, '#22C79A', 'HOIAN003', '11111111-1111-4111-8111-111111111111'),
   ('a0000000-0000-4000-8000-000000000004', 'Sapa mùa lúa chín', 'Sa Pa, Lào Cai',
-     null, null, null, '#6D3FD6', 'SAPA0004', '11111111-1111-4111-8111-111111111111'),
+     null, null, null, '#3BA8FF', 'SAPA0004', '11111111-1111-4111-8111-111111111111'),
   ('a0000000-0000-4000-8000-000000000005', 'Bangkok ăn sập', 'Bangkok, Thái Lan',
-     current_date + 15, current_date + 19, 28000000, '#B8326F', 'BKK00005', '33333333-3333-4333-8333-333333333333');
+     current_date + 15, current_date + 19, 28000000, '#FF6B4A', 'BKK00005', '33333333-3333-4333-8333-333333333333');
 
 insert into public.trip_members (trip_id, user_id, role) values
   -- Đà Lạt (ongoing): Minh owner, Lan + Huy editors, An viewer

@@ -164,15 +164,15 @@ function blockLook(a: Activity, actual: number | undefined) {
     c,
     done,
     border: done ? 'solid' : 'dashed',
-    bg: done ? c.bg : '#FFFDF8',
+    bg: done ? c.bg : '#FFFDF5',
     pill: done
       ? `Đã chi ${formatMoneyShort(actual)}`
       : a.est_cost
         ? `Dự kiến ${formatMoneyShort(a.est_cost)}`
         : 'Không tốn',
-    pillBg: done ? '#fff' : '#FFF3D1',
-    pillBd: done ? `${c.color}55` : '#E9C46A',
-    pillFg: done ? c.color : '#7A4A00',
+    pillBg: done ? '#fff' : '#FFF5D6',
+    pillBd: done ? `${c.color}55` : '#FFC93C',
+    pillFg: done ? c.color : '#7A5200',
   } as const;
 }
 
@@ -212,7 +212,7 @@ function DayView({ day, setDay }: { day: string; setDay: (d: string) => void }) 
               accessibilityState={{ selected: on }}
               accessibilityLabel={dayLabel(d)}
               onPress={() => setDay(d)}
-              style={[styles.dayPill, on && { backgroundColor: colors.ink }]}>
+              style={[styles.dayPill, on && { backgroundColor: colors.accent }]}>
               <Text style={[styles.pillDow, on && { color: '#fff' }]}>
                 {dow(d)}
                 {d === today ? ' · nay' : ''}
@@ -423,7 +423,7 @@ function WeekView({ tripEst, open }: { tripEst: number; open: (d: string) => voi
                 accessibilityRole="button"
                 accessibilityLabel={dayLabel(d)}
                 onPress={() => open(d)}
-                style={[styles.weekHead, isToday && { backgroundColor: colors.ink }]}>
+                style={[styles.weekHead, isToday && { backgroundColor: colors.accent }]}>
                 <Text style={[styles.weekDow, isToday && { color: '#fff' }]}>{dow(d)}</Text>
                 <Text style={[styles.weekNum, isToday && { color: '#fff' }]}>{parseISODate(d).getDate()}</Text>
                 <Text style={[styles.weekEst, isToday && { color: '#fff' }]} numberOfLines={1}>
@@ -480,7 +480,7 @@ function WeekView({ tripEst, open }: { tripEst: number; open: (d: string) => voi
         {CATEGORY_ORDER.filter((k) => used.has(k)).map((k) => (
           <View key={k} style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
             <View style={{ width: 10, height: 10, borderRadius: 3, backgroundColor: CATEGORIES[k].color }} />
-            <Text style={{ fontFamily: font.medium, fontSize: 11, color: '#36415A' }}>{CATEGORIES[k].name}</Text>
+            <Text style={{ fontFamily: font.medium, fontSize: 11, color: '#3B3660' }}>{CATEGORIES[k].name}</Text>
           </View>
         ))}
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
@@ -494,7 +494,7 @@ function WeekView({ tripEst, open }: { tripEst: number; open: (d: string) => voi
               borderColor: colors.muted,
             }}
           />
-          <Text style={{ fontFamily: font.medium, fontSize: 11, color: '#36415A' }}>Chưa chi</Text>
+          <Text style={{ fontFamily: font.medium, fontSize: 11, color: '#3B3660' }}>Chưa chi</Text>
         </View>
       </View>
     </Animated.View>
@@ -536,8 +536,8 @@ function MonthView({ selected, open }: { selected: string; open: (d: string) => 
   const heat = (est: number) => {
     const r = est / maxEst;
     if (r > 0.66) return { bg: colors.blue, fg: '#fff' };
-    if (r > 0.33) return { bg: '#9DBAF3', fg: colors.ink };
-    return { bg: '#DCE7FB', fg: colors.ink };
+    if (r > 0.33) return { bg: '#B9ACFF', fg: colors.ink };
+    return { bg: '#E4DEFF', fg: colors.ink };
   };
 
   return (
@@ -561,7 +561,7 @@ function MonthView({ selected, open }: { selected: string; open: (d: string) => 
           </View>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
             <Text style={styles.legendText}>Ước tính ít</Text>
-            {['#DCE7FB', '#9DBAF3', colors.blue].map((c) => (
+            {['#E4DEFF', '#B9ACFF', colors.blue].map((c) => (
               <View key={c} style={{ width: 10, height: 10, borderRadius: 3, backgroundColor: c }} />
             ))}
             <Text style={styles.legendText}>nhiều</Text>
@@ -579,7 +579,7 @@ function MonthView({ selected, open }: { selected: string; open: (d: string) => 
             if (!d) return <View key={`x${i}`} style={styles.cell} />;
             const on = inTrip.has(d);
             const est = on ? stats(d).est : 0;
-            const h = on ? heat(est) : { bg: 'transparent', fg: '#9AA4B5' };
+            const h = on ? heat(est) : { bg: 'transparent', fg: '#9C99B5' };
             return (
               <Pressable
                 key={d}
@@ -607,7 +607,7 @@ function MonthView({ selected, open }: { selected: string; open: (d: string) => 
         return (
           <Animated.View key={d} entering={FadeInDown.delay(i * 40)}>
             <Pressable accessibilityRole="button" onPress={() => open(d)} style={styles.monthRow}>
-              <View style={[styles.monthDate, d === today && { backgroundColor: '#FDE7E2' }]}>
+              <View style={[styles.monthDate, d === today && { backgroundColor: '#FFE8E1' }]}>
                 <Text style={styles.pillDow}>{dow(d)}</Text>
                 <Text style={styles.pillNum}>{parseISODate(d).getDate()}</Text>
               </View>
@@ -669,7 +669,7 @@ const styles = StyleSheet.create({
     color: colors.muted,
     marginTop: -8,
   },
-  hourLine: { flex: 1, height: 1, backgroundColor: '#E1E5EC' },
+  hourLine: { flex: 1, height: 1, backgroundColor: '#E8E6F2' },
   nowLine: { position: 'absolute', left: GUTTER - 6, right: 0, height: 2, backgroundColor: colors.accent, zIndex: 5 },
   nowDot: {
     position: 'absolute',
@@ -686,7 +686,7 @@ const styles = StyleSheet.create({
     top: -18,
     fontFamily: font.extrabold,
     fontSize: 10,
-    color: '#C2381F',
+    color: '#C2391C',
   },
   block: {
     flex: 1,
@@ -717,8 +717,8 @@ const styles = StyleSheet.create({
     fontSize: 10,
     color: colors.muted,
   },
-  weekCol: { flex: 1, borderRadius: 8, backgroundColor: '#FAFBFC', position: 'relative', overflow: 'hidden' },
-  weekGrid: { position: 'absolute', left: 0, right: 0, height: 1, backgroundColor: '#EEF1F5' },
+  weekCol: { flex: 1, borderRadius: 8, backgroundColor: '#FBFAFE', position: 'relative', overflow: 'hidden' },
+  weekGrid: { position: 'absolute', left: 0, right: 0, height: 1, backgroundColor: '#F1F0F8' },
   weekBlock: {
     position: 'absolute',
     left: 2,

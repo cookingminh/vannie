@@ -5,14 +5,14 @@ import Animated, { useAnimatedStyle, useSharedValue, withDelay, withTiming } fro
 import { Icon, type IconName } from '@/components/icon';
 import { CATEGORIES } from '@/lib/categories';
 import { colorFor, initials } from '@/lib/format';
-import { colors, font, radius, shadow } from '@/lib/theme';
+import { colors, font, radius, shadow, textOn } from '@/lib/theme';
 import type { Category } from '@/lib/types';
 
 /** Rounded progress bar that grows in on mount and animates on change. */
 export function Bar({
   pct,
   color,
-  track = '#EDF0F5',
+  track = '#ECEAF5',
   height = 8,
   delay = 0,
 }: {
@@ -72,7 +72,7 @@ export function CatChip({
       onPress={onPress}
       style={[
         tile ? styles.catTile : styles.catPill,
-        { borderColor: on ? c.color : '#D5DAE3', backgroundColor: on ? c.bg : '#fff' },
+        { borderColor: on ? c.color : '#DCD9EA', backgroundColor: on ? c.bg : '#fff' },
       ]}>
       <Icon name={c.icon} size={tile ? 20 : 15} color={c.color} strokeWidth={2.2} />
       <Text style={styles.catText}>{c.name}</Text>
@@ -127,7 +127,9 @@ export function PersonChip({
           opacity: on ? 1 : 0.35,
           boxShadow: on ? `0 0 0 3px #fff, 0 0 0 5px ${colorFor(id)}` : undefined,
         }}>
-        <Text style={{ color: '#fff', fontFamily: font.extrabold, fontSize: size * 0.36 }}>{initials(name)}</Text>
+        <Text style={{ color: textOn(colorFor(id)), fontFamily: font.extrabold, fontSize: size * 0.36 }}>
+          {initials(name)}
+        </Text>
       </View>
       {showName ? (
         <Text
@@ -199,7 +201,7 @@ export function DashedButton({
     <Pressable
       accessibilityRole="button"
       onPress={onPress}
-      style={({ pressed }) => [styles.dashed, pressed && { backgroundColor: '#E9EDF4' }]}>
+      style={({ pressed }) => [styles.dashed, pressed && { backgroundColor: '#ECEAF5' }]}>
       <Icon name={icon} size={18} color={colors.ink} strokeWidth={2.4} />
       <Text style={{ fontFamily: font.bold, fontSize: 14, color: colors.ink }}>{title}</Text>
     </Pressable>
@@ -239,7 +241,7 @@ const styles = StyleSheet.create({
   dashed: {
     borderWidth: 1.5,
     borderStyle: 'dashed',
-    borderColor: '#9AA4B5',
+    borderColor: '#9C99B5',
     borderRadius: radius.md,
     minHeight: 48,
     flexDirection: 'row',

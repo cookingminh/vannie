@@ -68,7 +68,7 @@ function DayPicker({ value, onChange }: { value: string; onChange: (d: string) =
               accessibilityRole="radio"
               accessibilityState={{ selected: on }}
               onPress={() => onChange(d)}
-              style={[styles.dayBtn, on && { backgroundColor: colors.ink, borderColor: colors.ink }]}>
+              style={[styles.dayBtn, on && { backgroundColor: colors.accent, borderColor: colors.accent }]}>
               <Text style={[styles.dayBtnText, on && { color: '#fff' }]}>
                 {dow(d)} {parseISODate(d).getDate()}/{parseISODate(d).getMonth() + 1}
               </Text>
@@ -92,7 +92,7 @@ function MoneyField({ label, value, onChange }: { label: string; value: number; 
           keyboardType="number-pad"
           value={value ? value.toLocaleString('vi-VN') : ''}
           placeholder="0"
-          placeholderTextColor="#8C95A6"
+          placeholderTextColor="#8E8BA8"
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
           onChangeText={(s) => onChange(parseMoney(s) ?? 0)}
@@ -188,7 +188,7 @@ function ActivitySheet({ visible, editor }: { visible: boolean; editor: Extract<
         ro ? undefined : (
           <View style={styles.footerRow}>
             {a ? (
-              <IconButton icon="trash" label="Xoá hoạt động" color={colors.red} bg="#FDE7E2" onPress={remove} />
+              <IconButton icon="trash" label="Xoá hoạt động" color={colors.red} bg="#FFE8E1" onPress={remove} />
             ) : null}
             <Button
               title={a ? 'Lưu thay đổi' : 'Thêm vào lịch'}
@@ -241,7 +241,7 @@ function ActivitySheet({ visible, editor }: { visible: boolean; editor: Extract<
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
             <Pressable
               onPress={() => !ro && setPlaceId(null)}
-              style={[styles.dayBtn, !placeId && { backgroundColor: colors.ink, borderColor: colors.ink }]}>
+              style={[styles.dayBtn, !placeId && { backgroundColor: colors.accent, borderColor: colors.accent }]}>
               <Text style={[styles.dayBtnText, !placeId && { color: '#fff' }]}>Không gắn</Text>
             </Pressable>
             {t.places.map((p) => {
@@ -250,7 +250,7 @@ function ActivitySheet({ visible, editor }: { visible: boolean; editor: Extract<
                 <Pressable
                   key={p.id}
                   onPress={() => !ro && setPlaceId(p.id)}
-                  style={[styles.dayBtn, on && { backgroundColor: colors.ink, borderColor: colors.ink }]}>
+                  style={[styles.dayBtn, on && { backgroundColor: colors.accent, borderColor: colors.accent }]}>
                   <Icon name={p.kind === 'stay' ? 'catStay' : 'mapPin'} size={14} color={on ? '#fff' : colors.muted} />
                   <Text style={[styles.dayBtnText, on && { color: '#fff' }]}>{p.name}</Text>
                 </Pressable>
@@ -419,7 +419,7 @@ function ExpenseSheet({ visible, editor }: { visible: boolean; editor: Extract<E
         ro ? undefined : (
           <View style={styles.footerRow}>
             {e ? (
-              <IconButton icon="trash" label="Xoá khoản chi" color={colors.red} bg="#FDE7E2" onPress={remove} />
+              <IconButton icon="trash" label="Xoá khoản chi" color={colors.red} bg="#FFE8E1" onPress={remove} />
             ) : null}
             <Button
               title={mode === 'est' ? 'Lưu khoản dự kiến' : e ? 'Lưu thay đổi' : 'Lưu khoản chi'}
@@ -445,7 +445,7 @@ function ExpenseSheet({ visible, editor }: { visible: boolean; editor: Extract<E
       <Animated.Text
         key={mode}
         entering={ZoomIn.duration(180)}
-        style={[styles.amount, { color: mode === 'est' ? '#B45309' : value ? colors.ink : '#9AA4B5' }]}
+        style={[styles.amount, { color: mode === 'est' ? '#7A5200' : value ? colors.ink : '#9C99B5' }]}
         numberOfLines={1}
         adjustsFontSizeToFit>
         {formatMoney(value)}
@@ -472,13 +472,13 @@ function ExpenseSheet({ visible, editor }: { visible: boolean; editor: Extract<E
       {linkAct && mode === 'act' ? (
         <View style={styles.linkChip}>
           <Icon name="calendar" size={14} color={colors.blue} />
-          <Text style={{ flex: 1, fontFamily: font.semibold, fontSize: 13, color: '#163A9E' }} numberOfLines={1}>
+          <Text style={{ flex: 1, fontFamily: font.semibold, fontSize: 13, color: '#4326D9' }} numberOfLines={1}>
             Cho hoạt động: {linkAct.title}
             {linkAct.est_cost ? ` (dự kiến ${formatMoneyShort(linkAct.est_cost)})` : ''}
           </Text>
           {!ro ? (
             <Pressable accessibilityLabel="Bỏ liên kết" onPress={() => setLinkAct(undefined)} hitSlop={8}>
-              <Icon name="x" size={14} color="#163A9E" />
+              <Icon name="x" size={14} color="#4326D9" />
             </Pressable>
           ) : null}
         </View>
@@ -547,7 +547,7 @@ function ExpenseSheet({ visible, editor }: { visible: boolean; editor: Extract<E
               accessibilityLabel={k === 'del' ? 'Xoá số' : k}
               onPress={() => press(k)}
               onLongPress={() => k === 'del' && setAmount('')}
-              style={({ pressed }) => [styles.key, pressed && { backgroundColor: '#E1E6EE' }]}>
+              style={({ pressed }) => [styles.key, pressed && { backgroundColor: '#E8E6F2' }]}>
               {k === 'del' ? (
                 <Icon name="backspace" size={20} />
               ) : (
@@ -633,7 +633,7 @@ function PlaceSheet({ visible, editor }: { visible: boolean; editor: Extract<Edi
       title={p ? 'Sửa địa điểm' : 'Ghim địa điểm mới'}
       footer={
         <View style={styles.footerRow}>
-          {p ? <IconButton icon="trash" label="Xoá địa điểm" color={colors.red} bg="#FDE7E2" onPress={remove} /> : null}
+          {p ? <IconButton icon="trash" label="Xoá địa điểm" color={colors.red} bg="#FFE8E1" onPress={remove} /> : null}
           <Button
             title={p ? 'Lưu' : 'Ghim lên bản đồ'}
             icon="mapPin"
@@ -738,7 +738,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 6,
     borderWidth: 1.5,
-    borderColor: '#D5DAE3',
+    borderColor: '#DCD9EA',
     borderRadius: 12,
     minHeight: 42,
     paddingHorizontal: 12,
@@ -749,7 +749,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     borderWidth: 1.5,
-    borderColor: '#D5DAE3',
+    borderColor: '#DCD9EA',
     borderRadius: radius.sm,
     paddingHorizontal: 12,
     backgroundColor: '#fff',
@@ -780,13 +780,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,
-    backgroundColor: '#EAF0FC',
+    backgroundColor: '#EEEBFF',
     borderRadius: 12,
     paddingHorizontal: 12,
     paddingVertical: 9,
   },
   people: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, alignItems: 'center' },
-  allBtn: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 99, backgroundColor: '#EAF0FC' },
+  allBtn: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 99, backgroundColor: '#EEEBFF' },
   keypad: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   key: {
     width: '32%',
@@ -797,6 +797,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  totalBox: { backgroundColor: colors.ink, borderRadius: radius.lg, padding: 16, gap: 2 },
+  totalBox: { backgroundColor: colors.accent, borderRadius: radius.lg, padding: 16, gap: 2 },
   budgetIcon: { width: 40, height: 48, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
 });

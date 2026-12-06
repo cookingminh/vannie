@@ -70,7 +70,7 @@ Join codes in the demo data: `DALAT001`, `PHUQUOC2`, `HOIAN003`, `SAPA0004`, `BK
 ```
 src/app/                 screens (Expo Router)
   sign-in.tsx, sign-up.tsx
-  index.tsx              trip list, pending invites, join by code
+  index.tsx              home: featured trip with countdown, invites, trips by tab (upcoming / ongoing / past), join by code
   trips/new.tsx          create / edit a trip (?id=)
   trips/[id].tsx         trip shell: sidebar (wide) or top bar + bottom tabs (phone)
 src/features/trip/       the trip tabs
@@ -88,7 +88,7 @@ scripts/smoke-test.mjs   RLS checks against local Supabase
 scripts/seed-photos.mjs  uploads generated demo photos (local only)
 ```
 
-Look and feel follow the approved mockup: Be Vietnam Pro, navy `#12213A`, background `#F3F5F9`, accent `#E8492F`, rounded 20px cards.
+Look and feel follow the approved mockup's "Hè rực rỡ" palette (`src/lib/theme.ts`): purple `#5B3DF5` as the main colour, coral `#FF6B4A` for the tilted + button and overspend, sun `#FFC93C` for upcoming trips and invites, mint `#22C79A` for ongoing trips and savings, sky `#3BA8FF` for transport, ink `#1C1838` text on `#F7F6FC`. Body text is Be Vietnam Pro; the `vannie` wordmark is Sacramento with a coral underline (`src/components/brand.tsx`, which also has the paper-plane decoration and trip cover art).
 
 ## Data model
 

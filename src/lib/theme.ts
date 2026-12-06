@@ -1,24 +1,80 @@
-// Colours and type from the approved mockup.
-export const colors = {
-  bg: '#F3F5F9',
-  card: '#FFFFFF',
-  ink: '#12213A',
-  inkSoft: '#2A3B57',
-  muted: '#5B6577',
-  mutedOnDark: '#B8C2D6',
-  line: '#EDF0F5',
-  border: '#CBD2DD',
-  accent: '#E8492F',
-  blue: '#1F4FD8',
-  green: '#0B7A66',
-  red: '#C2281C',
-  amberBg: '#FFF4DE',
-  amberInk: '#5C3300',
+// "Hè rực rỡ" palette and type from the approved mockup (Brand page).
+export const palette = {
+  purple: '#5B3DF5',
+  purpleLight: '#EEEBFF',
+  purpleDark: '#4326D9',
+  purpleMist: '#E4DEFF',
+  coral: '#FF6B4A',
+  coralLight: '#FFE8E1',
+  coralDark: '#C2391C',
+  sun: '#FFC93C',
+  sunLight: '#FFF5D6',
+  sunDark: '#7A5200',
+  mint: '#22C79A',
+  mintLight: '#DCF7EE',
+  mintDark: '#0A7A5C',
+  sky: '#3BA8FF',
+  skyLight: '#E2F2FF',
+  skyDark: '#0B63B0',
 };
 
-export const tripColors = ['#1F4FD8', '#6D3FD6', '#0B7A66', '#C2410C', '#B8326F', '#12213A'];
+export const colors = {
+  bg: '#F7F6FC',
+  card: '#FFFFFF',
+  ink: '#1C1838',
+  inkSoft: '#2E2950',
+  muted: '#5C5A78',
+  mutedOnDark: '#C9C6E0',
+  line: '#ECEAF5',
+  border: '#D6D3E6',
+  /** Main action colour (buttons, links, highlights). */
+  accent: palette.purple,
+  /** Secondary highlight: the tilted + button, logo underline, overspend. */
+  coral: palette.coral,
+  blue: palette.purpleDark,
+  green: palette.mintDark,
+  red: palette.coralDark,
+  amberBg: palette.sunLight,
+  amberInk: palette.sunDark,
+};
 
-export const avatarColors = ['#1F4FD8', '#6D3FD6', '#0B7A66', '#C2410C', '#B8326F', '#8A5A00'];
+/** Trip cover choices. Stored on the trip as the main hex. */
+export const tripColors = [palette.purple, palette.coral, palette.mint, palette.sky, palette.sun, '#1C1838'];
+
+export const avatarColors = [palette.sun, palette.coral, palette.mint, palette.sky, palette.purple, '#B9ACFF'];
+
+const covers: Record<string, { main: string; light: string; dark: string; sun: string }> = {
+  [palette.purple]: { main: palette.purple, light: palette.purpleLight, dark: palette.purpleDark, sun: palette.sun },
+  [palette.coral]: { main: palette.coral, light: palette.coralLight, dark: palette.coralDark, sun: palette.purple },
+  [palette.mint]: { main: palette.mint, light: palette.mintLight, dark: palette.mintDark, sun: palette.sun },
+  [palette.sky]: { main: palette.sky, light: palette.skyLight, dark: palette.skyDark, sun: palette.coral },
+  [palette.sun]: { main: palette.sun, light: palette.sunLight, dark: palette.sunDark, sun: palette.coral },
+  '#1C1838': { main: '#1C1838', light: '#ECEAF5', dark: '#1C1838', sun: palette.sun },
+};
+
+// Trips created before the palette change keep working.
+const legacy: Record<string, string> = {
+  '#1F4FD8': palette.sky,
+  '#6D3FD6': palette.purple,
+  '#0B7A66': palette.mint,
+  '#C2410C': palette.coral,
+  '#B8326F': palette.coral,
+  '#12213A': '#1C1838',
+};
+
+/** Colours to draw a trip cover with, from its stored cover colour. */
+export function coverTheme(hex: string | null | undefined) {
+  const key = (hex ?? '').toUpperCase();
+  const main = covers[key] ? key : (legacy[key] ?? palette.purple);
+  const c = covers[main];
+  return { ...c, on: textOn(c.main) };
+}
+
+/** Readable text colour on a filled background from the palette. */
+export function textOn(bg: string) {
+  const light = [palette.coral, palette.sun, palette.mint, palette.sky, '#B9ACFF'];
+  return light.includes(bg.toUpperCase()) ? '#1C1838' : '#FFFFFF';
+}
 
 export const font = {
   regular: 'BeVietnamPro_400Regular',
@@ -26,11 +82,14 @@ export const font = {
   semibold: 'BeVietnamPro_600SemiBold',
   bold: 'BeVietnamPro_700Bold',
   extrabold: 'BeVietnamPro_800ExtraBold',
+  logo: 'Sacramento_400Regular',
 };
 
-export const radius = { sm: 12, md: 16, lg: 20, xl: 24 };
+export const radius = { sm: 12, md: 16, lg: 22, xl: 28 };
 
 export const shadow = {
-  card: { boxShadow: '0 1px 2px rgba(18,33,58,0.06), 0 8px 24px rgba(18,33,58,0.05)' },
-  raised: { boxShadow: '0 10px 30px rgba(18,33,58,0.16)' },
+  card: { boxShadow: '0 2px 10px rgba(28,24,56,0.05)' },
+  raised: { boxShadow: '0 12px 30px rgba(28,24,56,0.14)' },
+  purple: { boxShadow: '0 18px 36px rgba(91,61,245,0.35)' },
+  coral: { boxShadow: '0 12px 24px rgba(255,107,74,0.45)' },
 } as const;

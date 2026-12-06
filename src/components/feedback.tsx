@@ -75,7 +75,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
             <Icon
               name={t.tone === 'error' ? 'alert' : t.tone === 'info' ? 'sparkle' : 'check'}
               size={18}
-              color={t.tone === 'error' ? '#FF9B8A' : '#5EE0B8'}
+              color={t.tone === 'error' ? '#FF9B8A' : '#5BE3BC'}
               strokeWidth={2.4}
             />
             <Text style={styles.toastText}>{t.message}</Text>
@@ -94,7 +94,7 @@ export function FeedbackProvider({ children }: { children: ReactNode }) {
                 <IconBubble
                   name={dialog.icon ?? (danger ? 'alert' : 'sparkle')}
                   color={danger ? colors.red : colors.blue}
-                  bg={danger ? '#FDE7E2' : '#EAF0FC'}
+                  bg={danger ? '#FFE8E1' : '#EEEBFF'}
                   size={48}
                 />
                 <Animated.View entering={FadeInDown.delay(60)} style={{ gap: 6 }}>
@@ -135,7 +135,7 @@ const styles = StyleSheet.create({
   toastText: { fontFamily: font.semibold, fontSize: 14, color: '#fff', flexShrink: 1 },
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(18,33,58,0.45)',
+    backgroundColor: 'rgba(28,24,56,0.45)',
     alignItems: 'center',
     justifyContent: 'center',
     padding: 24,

@@ -361,3 +361,18 @@ export async function searchPlaces(query: string, near?: { lat: number; lng: num
     lng: Number(r.lon),
   }));
 }
+
+/** Spent total and activity count per trip, for the home screen cards. */
+export async function tripSummaries(): Promise<Record<string, { spent: number; activities: number }>> {
+  const [exp, acts] = await Promise.all([
+    supabase.from('expenses').select('trip_id, amount'),
+    supabase.from('activities').select('trip_id'),
+  ]);
+  if (exp.error) throw exp.error;
+  if (acts.error) throw acts.error;
+  const out: Record<string, { spent: number; activities: number }> = {};
+  const get = (id: string) => (out[id] ??= { spent: 0, activities: 0 });
+  for (const e of exp.data ?? []) get(e.trip_id).spent += Number(e.amount);
+  for (const a of acts.data ?? []) get(a.trip_id).activities += 1;
+  return out;
+}

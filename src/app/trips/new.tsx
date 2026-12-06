@@ -23,7 +23,7 @@ import {
 } from '@/components/ui';
 import { createTrip, getTrip, updateTrip } from '@/lib/api';
 import { formatDateRange, formatMoney, friendlyError, parseMoney, tripDays } from '@/lib/format';
-import { colors, font, radius, shadow, tripColors } from '@/lib/theme';
+import { colors, coverTheme, font, radius, shadow, textOn, tripColors } from '@/lib/theme';
 
 const budgetPresets = [5_000_000, 10_000_000, 20_000_000, 50_000_000];
 
@@ -55,7 +55,7 @@ export default function TripForm() {
         setStart(t.start_date);
         setEnd(t.end_date);
         setBudget(t.budget_total ? t.budget_total.toLocaleString('vi-VN') : '');
-        setColor(t.cover_color);
+        setColor(coverTheme(t.cover_color).main);
         setLoaded(true);
       })
       .catch((e) => {
@@ -179,7 +179,7 @@ export default function TripForm() {
                       style={[styles.swatch, { backgroundColor: c }, on && styles.swatchOn]}>
                       {on ? (
                         <Animated.View entering={ZoomIn.springify()}>
-                          <Icon name="check" size={20} color="#fff" strokeWidth={3} />
+                          <Icon name="check" size={20} color={textOn(c)} strokeWidth={3} />
                         </Animated.View>
                       ) : null}
                     </Pressable>
@@ -277,5 +277,5 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: '#fff',
   },
-  chipOn: { backgroundColor: colors.ink, borderColor: colors.ink },
+  chipOn: { backgroundColor: colors.accent, borderColor: colors.accent },
 });

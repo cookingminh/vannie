@@ -198,7 +198,7 @@ export function MapTab() {
               onSubmitEditing={runSearch}
               returnKeyType="search"
               placeholder="Tìm quán, khách sạn, điểm đến để ghim…"
-              placeholderTextColor="#8C95A6"
+              placeholderTextColor="#8E8BA8"
               accessibilityLabel="Tìm địa điểm"
               style={[styles.searchInput, Platform.OS === 'web' && ({ outlineStyle: 'none' } as object)]}
             />
@@ -260,7 +260,7 @@ export function MapTab() {
                   accessibilityRole="radio"
                   accessibilityState={{ selected: on }}
                   onPress={() => setFilter(f.key)}
-                  style={[styles.filter, on && { backgroundColor: colors.ink }]}>
+                  style={[styles.filter, on && { backgroundColor: colors.accent }]}>
                   <Text style={[styles.filterText, on && { color: '#fff' }]}>{f.label}</Text>
                 </Pressable>
               );
@@ -296,13 +296,13 @@ export function MapTab() {
                     style={[
                       styles.miniIcon,
                       {
-                        backgroundColor: p.kind === 'stay' ? '#ECE5FB' : p.visited_at ? '#DDF5EC' : '#FDE7E2',
+                        backgroundColor: p.kind === 'stay' ? '#EEEBFF' : p.visited_at ? '#DCF7EE' : '#FFE8E1',
                       },
                     ]}>
                     <Icon
                       name={p.kind === 'stay' ? 'catStay' : p.visited_at ? 'check' : 'heart'}
                       size={16}
-                      color={p.kind === 'stay' ? '#6D3FD6' : p.visited_at ? colors.green : colors.accent}
+                      color={p.kind === 'stay' ? '#5B3DF5' : p.visited_at ? colors.green : colors.accent}
                       strokeWidth={2.4}
                     />
                   </View>
@@ -365,10 +365,10 @@ function PlaceCard({
   const planTotal = plans.reduce((s, a) => s + a.est_cost, 0);
   const stay = pin.kind === 'stay';
   const status = pin.visited_at
-    ? { text: `${stay ? 'Đã nhận phòng' : 'Đã đến'} · ${whenLabel(pin.visited_at)}`, bg: '#DDF5EC', fg: '#075E4A' }
+    ? { text: `${stay ? 'Đã nhận phòng' : 'Đã đến'} · ${whenLabel(pin.visited_at)}`, bg: '#DCF7EE', fg: '#0A5E47' }
     : stay
-      ? { text: 'Chỗ ở', bg: '#ECE5FB', fg: '#4B2A9E' }
-      : { text: 'Muốn đến', bg: '#FDE7E2', fg: '#8E1B12' };
+      ? { text: 'Chỗ ở', bg: '#EEEBFF', fg: '#4B2A9E' }
+      : { text: 'Muốn đến', bg: '#FFE8E1', fg: '#A42E14' };
 
   async function toggleVisited() {
     try {
@@ -463,7 +463,7 @@ function PlaceCard({
                 <Text
                   style={[
                     styles.planWhen,
-                    { color: act != null ? (act > a.est_cost ? colors.red : colors.green) : '#7A4A00' },
+                    { color: act != null ? (act > a.est_cost ? colors.red : colors.green) : '#7A5200' },
                   ]}>
                   {act != null
                     ? `Đã chi ${formatMoneyShort(act)}`
@@ -654,7 +654,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 10,
-    boxShadow: '0 6px 20px rgba(18,33,58,0.12)',
+    boxShadow: '0 6px 20px rgba(28,24,56,0.12)',
   },
   headTitle: { fontFamily: font.extrabold, fontSize: 16, color: colors.ink },
   headSub: { fontFamily: font.medium, fontSize: 12, color: colors.muted },
@@ -677,7 +677,7 @@ const styles = StyleSheet.create({
     paddingLeft: 12,
     paddingRight: 6,
     minHeight: 46,
-    boxShadow: '0 4px 14px rgba(18,33,58,0.10)',
+    boxShadow: '0 4px 14px rgba(28,24,56,0.10)',
   },
   searchInput: { flex: 1, minWidth: 0, height: 44, fontFamily: font.medium, fontSize: 14, color: colors.ink },
   searchGo: {
@@ -698,7 +698,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 13,
     justifyContent: 'center',
     backgroundColor: '#fff',
-    boxShadow: '0 2px 8px rgba(18,33,58,0.10)',
+    boxShadow: '0 2px 8px rgba(28,24,56,0.10)',
   },
   filterText: { fontFamily: font.bold, fontSize: 13, color: colors.ink },
   hint: {
@@ -718,7 +718,7 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     padding: 10,
     paddingRight: 14,
-    boxShadow: '0 6px 18px rgba(18,33,58,0.14)',
+    boxShadow: '0 6px 18px rgba(28,24,56,0.14)',
   },
   miniIcon: { width: 34, height: 34, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   emptyCard: {
@@ -740,7 +740,7 @@ const styles = StyleSheet.create({
     maxHeight: '55%',
     backgroundColor: '#fff',
     borderRadius: radius.xl,
-    boxShadow: '0 12px 32px rgba(18,33,58,0.22)',
+    boxShadow: '0 12px 32px rgba(28,24,56,0.22)',
   },
   sidePanel: {
     position: 'absolute',
@@ -750,30 +750,30 @@ const styles = StyleSheet.create({
     width: 388,
     backgroundColor: '#fff',
     borderRadius: radius.xl,
-    boxShadow: '0 12px 32px rgba(18,33,58,0.22)',
+    boxShadow: '0 12px 32px rgba(28,24,56,0.22)',
   },
   cardTitle: { fontFamily: font.extrabold, fontSize: 18, color: colors.ink },
   tag: { alignSelf: 'flex-start', borderRadius: 99, paddingHorizontal: 10, paddingVertical: 4 },
   tagText: { fontFamily: font.bold, fontSize: 12 },
   note: { fontFamily: font.medium, fontSize: 13, color: colors.muted, lineHeight: 19 },
   plan: { borderRadius: 14, paddingHorizontal: 12, paddingVertical: 10, gap: 2 },
-  planWhen: { fontFamily: font.bold, fontSize: 12, color: '#36415A' },
+  planWhen: { fontFamily: font.bold, fontSize: 12, color: '#3B3660' },
   emptyPlans: {
     borderWidth: 2,
     borderStyle: 'dashed',
-    borderColor: '#CBD2DD',
+    borderColor: '#D6D3E6',
     borderRadius: 12,
     padding: 12,
   },
   photos: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  photoCell: { width: '23.5%', aspectRatio: 1, borderRadius: 12, overflow: 'hidden', backgroundColor: '#E2E6EE' },
+  photoCell: { width: '23.5%', aspectRatio: 1, borderRadius: 12, overflow: 'hidden', backgroundColor: '#E8E6F2' },
   more: {
     position: 'absolute',
     top: 0,
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: 'rgba(18,33,58,0.55)',
+    backgroundColor: 'rgba(28,24,56,0.55)',
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: 12,

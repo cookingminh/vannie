@@ -27,7 +27,7 @@ import Animated, {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { colorFor, initials } from '@/lib/format';
-import { colors, font, radius, shadow } from '@/lib/theme';
+import { colors, font, radius, shadow, textOn } from '@/lib/theme';
 
 import { Icon, type IconName } from './icon';
 
@@ -126,7 +126,7 @@ export function SectionTitle({ title, right, icon }: { title: string; right?: Re
 export function IconBubble({
   name,
   color = colors.blue,
-  bg = '#EAF0FC',
+  bg = '#EEEBFF',
   size = 40,
 }: {
   name: IconName;
@@ -159,11 +159,11 @@ export function Badge({
   icon?: IconName;
 }) {
   const map = {
-    neutral: ['#EDF0F5', colors.inkSoft],
-    blue: ['#EAF0FC', '#163A9E'],
-    green: ['#E1F4EE', '#0A5C4D'],
-    amber: [colors.amberBg, '#7A4300'],
-    red: ['#FDE7E2', '#8E1B12'],
+    neutral: ['#ECEAF5', colors.inkSoft],
+    blue: ['#EEEBFF', '#4326D9'],
+    green: ['#DCF7EE', '#0A5E47'],
+    amber: [colors.amberBg, '#7A5200'],
+    red: ['#FFE8E1', '#A42E14'],
     onDark: ['rgba(255,255,255,0.18)', '#fff'],
   } as const;
   const [bg, fg] = map[tone];
@@ -189,7 +189,7 @@ export function Badge({
 
 type ButtonProps = Omit<PressableProps, 'style' | 'children'> & {
   title: string;
-  kind?: 'primary' | 'secondary' | 'dark' | 'ghost' | 'danger' | 'light';
+  kind?: 'primary' | 'secondary' | 'dark' | 'ghost' | 'danger' | 'light' | 'coral';
   size?: 'md' | 'sm';
   icon?: IconName;
   iconRight?: IconName;
@@ -204,6 +204,7 @@ const textColor = {
   ghost: colors.blue,
   danger: colors.red,
   light: colors.ink,
+  coral: colors.ink,
 };
 
 export function Button({
@@ -325,7 +326,7 @@ export function Field({
         {icon ? <Icon name={icon} size={18} color={focused ? colors.blue : colors.muted} /> : null}
         <TextInput
           accessibilityLabel={label}
-          placeholderTextColor="#8C95A6"
+          placeholderTextColor="#8E8BA8"
           secureTextEntry={secureTextEntry && !reveal}
           onFocus={(e) => {
             setFocused(true);
@@ -409,10 +410,10 @@ export function Banner({
   action?: ReactNode;
 }) {
   const map = {
-    red: ['#FDE7E2', '#8E1B12', 'alert'],
-    green: ['#E1F4EE', '#0A5C4D', 'check'],
+    red: ['#FFE8E1', '#A42E14', 'alert'],
+    green: ['#DCF7EE', '#0A5E47', 'check'],
     amber: [colors.amberBg, colors.amberInk, 'sparkle'],
-    blue: ['#EAF0FC', '#163A9E', 'sparkle'],
+    blue: ['#EEEBFF', '#4326D9', 'sparkle'],
   } as const;
   const [bg, fg, defIcon] = map[tone];
   return (
@@ -454,7 +455,9 @@ export function Avatar({
         alignItems: 'center',
         justifyContent: 'center',
       }}>
-      <Text style={{ color: '#fff', fontFamily: font.bold, fontSize: size * 0.4 }}>{initials(name)}</Text>
+      <Text style={{ color: textOn(colorFor(id)), fontFamily: font.extrabold, fontSize: size * 0.4 }}>
+        {initials(name)}
+      </Text>
     </View>
   );
 }
@@ -485,7 +488,7 @@ export function AvatarStack({
             width: size,
             height: size,
             borderRadius: size / 2,
-            backgroundColor: '#EDF0F5',
+            backgroundColor: '#ECEAF5',
             borderWidth: 2,
             borderColor: ring,
             alignItems: 'center',
@@ -515,7 +518,7 @@ export function Skeleton({
     o.set(withRepeat(withSequence(withTiming(1, { duration: 700 }), withTiming(0.5, { duration: 700 })), -1));
   }, [o]);
   const anim = useAnimatedStyle(() => ({ opacity: o.get() }));
-  return <Animated.View style={[{ width, height, borderRadius: r, backgroundColor: '#E2E6EE' }, anim, style]} />;
+  return <Animated.View style={[{ width, height, borderRadius: r, backgroundColor: '#E8E6F2' }, anim, style]} />;
 }
 
 export function EmptyState({
@@ -546,7 +549,7 @@ export function EmptyState({
 export function ErrorState({ message, onRetry }: { message: string; onRetry?: () => void }) {
   return (
     <Card style={{ alignItems: 'center', paddingVertical: 28, gap: 10 }}>
-      <IconBubble name="alert" color={colors.red} bg="#FDE7E2" size={48} />
+      <IconBubble name="alert" color={colors.red} bg="#FFE8E1" size={48} />
       <T variant="h3">Có lỗi xảy ra</T>
       <T variant="eyebrow" style={{ textAlign: 'center' }}>
         {message}
@@ -606,7 +609,7 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: colors.ink,
   },
-  segment: { flexDirection: 'row', backgroundColor: '#E4E8EF', borderRadius: 12, padding: 3, gap: 3 },
+  segment: { flexDirection: 'row', backgroundColor: '#ECEAF5', borderRadius: 12, padding: 3, gap: 3 },
   segmentItem: {
     flex: 1,
     minHeight: 40,
@@ -620,7 +623,7 @@ const styles = StyleSheet.create({
   segmentOn: { backgroundColor: '#fff', ...shadow.card },
   btn: {
     minHeight: 50,
-    borderRadius: radius.sm,
+    borderRadius: 14,
     paddingHorizontal: 18,
     flexDirection: 'row',
     gap: 8,
@@ -632,7 +635,8 @@ const styles = StyleSheet.create({
   btn_dark: { backgroundColor: colors.ink },
   btn_secondary: { backgroundColor: '#fff', borderWidth: 1.5, borderColor: colors.border },
   btn_ghost: { backgroundColor: 'transparent' },
-  btn_danger: { backgroundColor: '#fff', borderWidth: 1.5, borderColor: '#F2C4BC' },
+  btn_danger: { backgroundColor: '#fff', borderWidth: 1.5, borderColor: '#FFCDBF' },
   btn_light: { backgroundColor: '#fff' },
+  btn_coral: { backgroundColor: colors.coral },
   btnText: { fontFamily: font.bold, fontSize: 15 },
 });

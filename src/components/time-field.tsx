@@ -22,7 +22,7 @@ export function TimeField({ label, value, onChange }: Props) {
         accessibilityLabel={label}
         value={text}
         placeholder="HH:MM"
-        placeholderTextColor="#8C95A6"
+        placeholderTextColor="#8E8BA8"
         keyboardType={Platform.OS === 'ios' ? 'numbers-and-punctuation' : 'numeric'}
         maxLength={5}
         onFocus={() => setFocused(true)}
@@ -36,7 +36,7 @@ export function TimeField({ label, value, onChange }: Props) {
         style={{
           height: 48,
           borderWidth: 1.5,
-          borderColor: focused ? colors.blue : '#D5DAE3',
+          borderColor: focused ? colors.blue : '#DCD9EA',
           borderRadius: radius.sm,
           paddingHorizontal: 12,
           fontFamily: font.bold,

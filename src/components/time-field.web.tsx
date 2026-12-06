@@ -14,7 +14,7 @@ export function TimeField({ label, value, onChange }: Props) {
       <View
         style={{
           borderWidth: 1.5,
-          borderColor: focused ? colors.blue : '#D5DAE3',
+          borderColor: focused ? colors.blue : '#DCD9EA',
           borderRadius: radius.sm,
           backgroundColor: '#fff',
           paddingHorizontal: 10,
@@ -34,7 +34,7 @@ export function TimeField({ label, value, onChange }: Props) {
             background: 'transparent',
             fontFamily: `${font.bold}, system-ui, sans-serif`,
             fontSize: 15,
-            color: value ? colors.ink : '#8C95A6',
+            color: value ? colors.ink : '#8E8BA8',
             width: '100%',
           },
         })}

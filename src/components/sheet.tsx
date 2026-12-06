@@ -69,7 +69,7 @@ export function Sheet({
 
 const styles = StyleSheet.create({
   root: { flex: 1, justifyContent: 'flex-end' },
-  backdrop: { backgroundColor: 'rgba(18,33,58,0.45)' },
+  backdrop: { backgroundColor: 'rgba(28,24,56,0.45)' },
   sheet: {
     backgroundColor: '#fff',
     borderTopLeftRadius: 28,
@@ -81,7 +81,7 @@ const styles = StyleSheet.create({
   },
   centered: { width: '100%', maxWidth: 520, borderRadius: radius.xl, padding: 24 },
   footer: { borderTopWidth: 1, borderTopColor: colors.line, paddingTop: 12, gap: 8 },
-  grabber: { alignSelf: 'center', width: 40, height: 5, borderRadius: 99, backgroundColor: '#D5DAE3', marginBottom: 4 },
+  grabber: { alignSelf: 'center', width: 40, height: 5, borderRadius: 99, backgroundColor: '#DCD9EA', marginBottom: 4 },
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   title: { fontFamily: font.extrabold, fontSize: 20, color: colors.ink },
 });

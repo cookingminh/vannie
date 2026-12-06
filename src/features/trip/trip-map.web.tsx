@@ -10,7 +10,7 @@ const ICONS = {
   check:
     '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg>',
   heart:
-    '<svg width="14" height="14" viewBox="0 0 24 24" fill="#E8492F"><path d="M12 21s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 11c0 5.6-7 10-7 10z"/></svg>',
+    '<svg width="14" height="14" viewBox="0 0 24 24" fill="#FF6B4A"><path d="M12 21s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 11c0 5.6-7 10-7 10z"/></svg>',
   bed: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 19V6M3 14h18v5M21 19v-5a3 3 0 0 0-3-3h-7v3M7 11h.01"/></svg>',
 };
 
@@ -27,14 +27,14 @@ function pinHtml(p: MapPin, selected: boolean, index: number) {
   const radius = stay ? '10px' : '50%';
   const icon = stay ? ICONS.bed : visited ? ICONS.check : ICONS.heart;
   const badge = p.planCount
-    ? `<span style="position:absolute;top:0;right:0;min-width:16px;height:16px;border-radius:99px;background:#12213A;color:#fff;font:800 10px/16px system-ui;text-align:center;padding:0 3px;box-sizing:border-box">${p.planCount}</span>`
+    ? `<span style="position:absolute;top:0;right:0;min-width:16px;height:16px;border-radius:99px;background:#1C1838;color:#fff;font:800 10px/16px system-ui;text-align:center;padding:0 3px;box-sizing:border-box">${p.planCount}</span>`
     : '';
   const label = selected
-    ? `<span style="position:absolute;top:46px;left:50%;transform:translateX(-50%);white-space:nowrap;background:#12213A;color:#fff;font:700 12px system-ui;padding:4px 9px;border-radius:99px;box-shadow:0 4px 12px rgba(18,33,58,.25)">${escapeHtml(p.name)}</span>`
+    ? `<span style="position:absolute;top:46px;left:50%;transform:translateX(-50%);white-space:nowrap;background:#1C1838;color:#fff;font:700 12px system-ui;padding:4px 9px;border-radius:99px;box-shadow:0 4px 12px rgba(28,24,56,.25)">${escapeHtml(p.name)}</span>`
     : '';
   const pulse = selected ? 'animation:vpulse 1.6s infinite;' : '';
   return `<div class="vpin" style="position:relative;width:44px;height:44px;display:flex;align-items:center;justify-content:center;animation:vpop .45s ${index * 0.04}s both">
-    <div style="width:${size}px;height:${size}px;border-radius:${radius};background:${bg};border:3px solid ${bd};box-sizing:border-box;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 10px rgba(18,33,58,.28);transition:width .25s,height .25s;${pulse}">${icon}</div>${badge}${label}</div>`;
+    <div style="width:${size}px;height:${size}px;border-radius:${radius};background:${bg};border:3px solid ${bd};box-sizing:border-box;display:flex;align-items:center;justify-content:center;box-shadow:0 4px 10px rgba(28,24,56,.28);transition:width .25s,height .25s;${pulse}">${icon}</div>${badge}${label}</div>`;
 }
 
 const STYLE_ID = 'vannie-map-style';
@@ -50,8 +50,8 @@ function ensureStyles() {
   .vannie-map .leaflet-bottom.leaflet-right { margin-bottom: 84px; }
   .vannie-map.pinmode, .vannie-map.pinmode .leaflet-interactive { cursor: crosshair !important; }
   .vannie-map .leaflet-control-attribution { font-size: 10px; border-radius: 8px 0 0 0; }
-  .vannie-map .leaflet-control-zoom { border: 0 !important; box-shadow: 0 6px 20px rgba(18,33,58,.15) !important; border-radius: 12px !important; overflow: hidden; }
-  .vannie-map .leaflet-control-zoom a { width: 36px !important; height: 36px !important; line-height: 36px !important; color: #12213A !important; }
+  .vannie-map .leaflet-control-zoom { border: 0 !important; box-shadow: 0 6px 20px rgba(28,24,56,.15) !important; border-radius: 12px !important; overflow: hidden; }
+  .vannie-map .leaflet-control-zoom a { width: 36px !important; height: 36px !important; line-height: 36px !important; color: #1C1838 !important; }
   `;
   document.head.appendChild(s);
 }

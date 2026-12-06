@@ -33,11 +33,11 @@ export function MapArt({
       <Ellipse cx="275" cy="172" rx="56" ry="30" fill={dark ? 'rgba(94,224,184,0.14)' : '#CFE3C5'} />
       {pins ? (
         <>
-          <Circle cx="176" cy="88" r="9" fill="#0B7A66" stroke="#fff" strokeWidth={3} />
-          <Circle cx="104" cy="120" r="8" fill="#fff" stroke="#E8492F" strokeWidth={3} />
-          <Circle cx="250" cy="48" r="8" fill="#fff" stroke="#E8492F" strokeWidth={3} />
-          <Rect x="214" y="122" width="18" height="18" rx="5" fill="#6D3FD6" stroke="#fff" strokeWidth={3} />
-          <Circle cx="40" cy="168" r="7" fill="#0B7A66" stroke="#fff" strokeWidth={3} />
+          <Circle cx="176" cy="88" r="9" fill="#0A7A5C" stroke="#fff" strokeWidth={3} />
+          <Circle cx="104" cy="120" r="8" fill="#fff" stroke="#FF6B4A" strokeWidth={3} />
+          <Circle cx="250" cy="48" r="8" fill="#fff" stroke="#FF6B4A" strokeWidth={3} />
+          <Rect x="214" y="122" width="18" height="18" rx="5" fill="#5B3DF5" stroke="#fff" strokeWidth={3} />
+          <Circle cx="40" cy="168" r="7" fill="#0A7A5C" stroke="#fff" strokeWidth={3} />
         </>
       ) : null}
     </Svg>
@@ -48,15 +48,15 @@ export function MapArt({
 export function SuitcaseArt({ size = 120 }: { size?: number }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 120 120" aria-hidden>
-      <Circle cx="60" cy="60" r="56" fill="#EAF0FC" />
-      <Rect x="44" y="26" width="32" height="16" rx="6" fill="none" stroke="#12213A" strokeWidth={5} />
-      <Rect x="26" y="38" width="68" height="54" rx="12" fill="#1F4FD8" />
-      <Rect x="26" y="58" width="68" height="8" fill="#163A9E" />
-      <Rect x="40" y="38" width="7" height="54" fill="#E8492F" />
-      <Rect x="73" y="38" width="7" height="54" fill="#E8492F" />
-      <Circle cx="40" cy="96" r="4" fill="#12213A" />
-      <Circle cx="80" cy="96" r="4" fill="#12213A" />
-      <Path d="M96 16c-6 0-10 4.6-10 10 0 7.3 10 16 10 16s10-8.7 10-16c0-5.4-4-10-10-10z" fill="#E8492F" />
+      <Circle cx="60" cy="60" r="56" fill="#EEEBFF" />
+      <Rect x="44" y="26" width="32" height="16" rx="6" fill="none" stroke="#1C1838" strokeWidth={5} />
+      <Rect x="26" y="38" width="68" height="54" rx="12" fill="#5B3DF5" />
+      <Rect x="26" y="58" width="68" height="8" fill="#4326D9" />
+      <Rect x="40" y="38" width="7" height="54" fill="#FF6B4A" />
+      <Rect x="73" y="38" width="7" height="54" fill="#FF6B4A" />
+      <Circle cx="40" cy="96" r="4" fill="#1C1838" />
+      <Circle cx="80" cy="96" r="4" fill="#1C1838" />
+      <Path d="M96 16c-6 0-10 4.6-10 10 0 7.3 10 16 10 16s10-8.7 10-16c0-5.4-4-10-10-10z" fill="#FF6B4A" />
       <Circle cx="96" cy="26" r="3.5" fill="#fff" />
     </Svg>
   );

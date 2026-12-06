@@ -6,6 +6,7 @@ import {
   BeVietnamPro_800ExtraBold,
   useFonts,
 } from '@expo-google-fonts/be-vietnam-pro';
+import { Sacramento_400Regular } from '@expo-google-fonts/sacramento';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
@@ -55,6 +56,7 @@ export default function RootLayout() {
     BeVietnamPro_600SemiBold,
     BeVietnamPro_700Bold,
     BeVietnamPro_800ExtraBold,
+    Sacramento_400Regular,
   });
 
   useEffect(() => {

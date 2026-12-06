@@ -2,12 +2,13 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated, { FadeIn, FadeInDown, LinearTransition } from 'react-native-reanimated';
 
+import { PaperPlane } from '@/components/brand';
 import { Icon, type IconName } from '@/components/icon';
 import { Appear, AvatarStack, Button, IconBubble, T } from '@/components/ui';
 import { CATEGORIES, CATEGORY_ORDER, ratioBar, ratioTone } from '@/lib/categories';
 import { dayShort, dow, todayISO } from '@/lib/dates';
 import { daysFromToday, formatDateRange, formatMoney, formatMoneyShort, tripPhase, tripStatusLine } from '@/lib/format';
-import { colors, font, radius, shadow } from '@/lib/theme';
+import { colors, font, palette, radius, shadow } from '@/lib/theme';
 import type { Category } from '@/lib/types';
 
 import { activitiesOn, useTrip } from './trip-context';
@@ -99,6 +100,8 @@ export function OverviewTab() {
       {/* Budget card */}
       <Appear index={1}>
         <View style={styles.navy}>
+          <View pointerEvents="none" style={styles.navySun} />
+          <PaperPlane size={20} color="#fff" delay={500} style={{ position: 'absolute', right: 70, top: 14 }} />
           <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', gap: 8 }}>
             <View style={{ flexShrink: 1 }}>
               <Text style={styles.navyLabel}>Đã chi thực tế</Text>
@@ -115,13 +118,13 @@ export function OverviewTab() {
             <>
               <Bar
                 pct={ratio * 100}
-                color={ratio > 1 ? '#FF7A5C' : ratio > 0.85 ? '#F5B342' : '#5EE0B8'}
-                track="#2A3B57"
+                color={ratio > 1 ? '#FF8A6E' : ratio > 0.85 ? '#FFC93C' : '#5BE3BC'}
+                track="rgba(255,255,255,0.22)"
                 height={10}
               />
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
                 <Text style={styles.navySmall}>Đã dùng {Math.round(ratio * 100)}% ngân sách</Text>
-                <Text style={[styles.navySmall, { fontFamily: font.bold, color: remain < 0 ? '#FF9C85' : '#5EE0B8' }]}>
+                <Text style={[styles.navySmall, { fontFamily: font.bold, color: remain < 0 ? '#FF9C85' : '#5BE3BC' }]}>
                   {remain < 0 ? `Vượt ${formatMoneyShort(-remain)}` : `Còn ${formatMoneyShort(remain)}`}
                 </Text>
               </View>
@@ -152,9 +155,9 @@ export function OverviewTab() {
       {focusDay ? (
         <Appear index={2}>
           <PressCard onPress={() => t.showDay(focusDay)} style={styles.todayRow} label="Mở lịch ngày này">
-            <View style={[styles.dateBox, focusDay !== today && { backgroundColor: '#EAF0FC' }]}>
-              <Text style={[styles.dateDow, focusDay !== today && { color: '#163A9E' }]}>{dow(focusDay)}</Text>
-              <Text style={[styles.dateNum, focusDay !== today && { color: '#163A9E' }]}>
+            <View style={[styles.dateBox, focusDay !== today && { backgroundColor: '#EEEBFF' }]}>
+              <Text style={[styles.dateDow, focusDay !== today && { color: '#4326D9' }]}>{dow(focusDay)}</Text>
+              <Text style={[styles.dateNum, focusDay !== today && { color: '#4326D9' }]}>
                 {dayShort(focusDay).split('/')[0]}
               </Text>
             </View>
@@ -185,24 +188,24 @@ export function OverviewTab() {
       <Appear index={4} style={{ flexDirection: 'row', gap: 10 }}>
         <QuickTile
           icon="calendar"
-          color="#C2410C"
-          bg="#FDEDE4"
+          color="#C2391C"
+          bg="#FFF0EB"
           value={`${t.activities.length}`}
           label="hoạt động"
           onPress={() => t.setTab('calendar')}
         />
         <QuickTile
           icon="mapPin"
-          color="#0B7A66"
-          bg="#E1F4EE"
+          color="#0A7A5C"
+          bg="#DCF7EE"
           value={`${visited}/${t.places.length}`}
           label="đã đến"
           onPress={() => t.setTab('map')}
         />
         <QuickTile
           icon="split"
-          color="#6D3FD6"
-          bg="#EFE9FC"
+          color="#5B3DF5"
+          bg="#EEEBFF"
           value={`${t.expenses.length}`}
           label="khoản chi"
           onPress={() => t.setTab('split')}
@@ -382,22 +385,39 @@ function buildInsight(
 
 const styles = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
-  navy: { backgroundColor: colors.ink, borderRadius: radius.xl, padding: 20, gap: 14, ...shadow.raised },
-  navyLabel: { fontFamily: font.medium, fontSize: 12, color: colors.mutedOnDark },
+  navy: {
+    backgroundColor: palette.purple,
+    borderRadius: radius.xl,
+    padding: 20,
+    gap: 14,
+    overflow: 'hidden',
+    ...shadow.purple,
+  },
+  navySun: {
+    position: 'absolute',
+    right: -36,
+    top: -36,
+    width: 96,
+    height: 96,
+    borderRadius: 96,
+    backgroundColor: palette.sun,
+    opacity: 0.28,
+  },
+  navyLabel: { fontFamily: font.medium, fontSize: 12, color: palette.purpleMist },
   navyBig: { fontFamily: font.extrabold, fontSize: 30, letterSpacing: -0.6, color: '#fff' },
   navyMid: { fontFamily: font.bold, fontSize: 16, color: '#fff' },
-  navySmall: { fontFamily: font.medium, fontSize: 13, color: '#DDE3EE', lineHeight: 19 },
+  navySmall: { fontFamily: font.medium, fontSize: 13, color: '#E4DEFF', lineHeight: 19 },
   todayRow: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: radius.lg },
   dateBox: {
     width: 46,
     height: 46,
     borderRadius: 14,
-    backgroundColor: '#FDE7E2',
+    backgroundColor: '#FFE8E1',
     alignItems: 'center',
     justifyContent: 'center',
   },
-  dateDow: { fontFamily: font.bold, fontSize: 10, color: '#C2381F', lineHeight: 12 },
-  dateNum: { fontFamily: font.extrabold, fontSize: 18, color: '#C2381F', lineHeight: 22 },
+  dateDow: { fontFamily: font.bold, fontSize: 10, color: '#C2391C', lineHeight: 12 },
+  dateNum: { fontFamily: font.extrabold, fontSize: 18, color: '#C2391C', lineHeight: 22 },
   rowTitle: { fontFamily: font.bold, fontSize: 15, color: colors.ink },
   rowSub: { fontFamily: font.medium, fontSize: 13, color: colors.muted },
   insight: {
@@ -416,6 +436,6 @@ const styles = StyleSheet.create({
   cmpLabel: { fontFamily: font.semibold, fontSize: 11, color: colors.muted },
   cmpValue: { fontFamily: font.extrabold, fontSize: 15, color: colors.ink },
   cmpRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 8, paddingVertical: 3 },
-  cmpRowTitle: { flex: 1, fontFamily: font.medium, fontSize: 13, color: '#36415A' },
+  cmpRowTitle: { flex: 1, fontFamily: font.medium, fontSize: 13, color: '#3B3660' },
   cmpRowAmt: { fontFamily: font.medium, fontSize: 13, color: colors.muted },
 });

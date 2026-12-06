@@ -256,7 +256,7 @@ function Chip({ label, on, onPress, color }: { label: string; on: boolean; onPre
       accessibilityRole="radio"
       accessibilityState={{ selected: on }}
       onPress={onPress}
-      style={[styles.chip, on && { backgroundColor: colors.ink }]}>
+      style={[styles.chip, on && { backgroundColor: colors.accent }]}>
       {color ? <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: on ? '#fff' : color }} /> : null}
       <Text style={{ fontFamily: font.bold, fontSize: 13, color: on ? '#fff' : colors.ink }}>{label}</Text>
     </Pressable>
@@ -279,8 +279,8 @@ const styles = StyleSheet.create({
   balValue: { fontFamily: font.extrabold, fontSize: 15 },
   transferText: { fontFamily: font.bold, fontSize: 13, color: colors.ink },
   transferAmt: { fontFamily: font.extrabold, fontSize: 15, color: colors.ink },
-  done: { backgroundColor: '#DDF5EC', borderRadius: radius.md, padding: 14, alignItems: 'center' },
-  doneText: { fontFamily: font.bold, fontSize: 14, color: '#075E4A' },
+  done: { backgroundColor: '#DCF7EE', borderRadius: radius.md, padding: 14, alignItems: 'center' },
+  doneText: { fontFamily: font.bold, fontSize: 14, color: '#0A5E47' },
   caps: { fontFamily: font.bold, fontSize: 11, letterSpacing: 0.8, color: colors.muted, textTransform: 'uppercase' },
   chip: {
     flexDirection: 'row',

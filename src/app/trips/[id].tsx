@@ -5,7 +5,7 @@ import Animated, { FadeIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Icon, type IconName } from '@/components/icon';
-import { MapArt } from '@/components/illustrations';
+import { Logo, motifFor, PaperPlane, TripMotif } from '@/components/brand';
 import { TopBar } from '@/components/top-bar';
 import { AvatarStack, Button, ErrorState, IconButton, Skeleton } from '@/components/ui';
 import { CalendarTab } from '@/features/trip/calendar';
@@ -16,7 +16,7 @@ import { OverviewTab } from '@/features/trip/overview';
 import { SplitTab } from '@/features/trip/split';
 import { TripProvider, useTrip, type TripTab } from '@/features/trip/trip-context';
 import { formatDateRange, tripStatusLine } from '@/lib/format';
-import { colors, font, radius, shadow } from '@/lib/theme';
+import { colors, coverTheme, font, palette, radius, shadow } from '@/lib/theme';
 
 const TABS: { key: TripTab; label: string; icon: IconName }[] = [
   { key: 'overview', label: 'Tổng quan', icon: 'chart' },
@@ -167,8 +167,11 @@ function BottomNav() {
         accessibilityState={{ selected: on }}
         onPress={() => t.setTab(x.key)}
         style={styles.navItem}>
-        <Icon name={x.icon} size={22} color={on ? colors.ink : '#9AA4B5'} strokeWidth={on ? 2.3 : 2} />
-        <Text style={[styles.navText, { color: on ? colors.ink : '#9AA4B5' }]}>{x.label}</Text>
+        <Icon name={x.icon} size={22} color={on ? palette.purple : '#9C99B5'} strokeWidth={on ? 2.3 : 2} />
+        <Text
+          style={[styles.navText, { color: on ? palette.purple : '#9C99B5' }, on && { fontFamily: font.extrabold }]}>
+          {x.label}
+        </Text>
       </Pressable>
     );
   };
@@ -181,8 +184,8 @@ function BottomNav() {
             accessibilityRole="button"
             accessibilityLabel="Thêm khoản chi"
             onPress={() => t.openEditor({ kind: 'expense' })}
-            style={({ pressed }) => [styles.fab, pressed && { transform: [{ scale: 0.94 }] }]}>
-            <Icon name="plus" size={26} color="#fff" strokeWidth={2.6} />
+            style={({ pressed }) => [styles.fab, pressed && { transform: [{ rotate: '-6deg' }, { scale: 0.94 }] }]}>
+            <Icon name="plus" size={28} color={colors.ink} strokeWidth={2.8} />
           </Pressable>
         </View>
       ) : null}
@@ -195,8 +198,12 @@ function Sidebar() {
   const t = useTrip();
   const insets = useSafeAreaInsets();
   const { trip } = t;
+  const c = coverTheme(trip.cover_color);
   return (
-    <View style={[styles.side, { paddingTop: 20 + insets.top }]}>
+    <View style={[styles.side, { paddingTop: 16 + insets.top }]}>
+      <Pressable accessibilityRole="link" accessibilityLabel="Trang chủ" onPress={() => router.replace('/')}>
+        <Logo size={34} />
+      </Pressable>
       <Pressable
         accessibilityRole="button"
         onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
@@ -204,15 +211,25 @@ function Sidebar() {
         <Icon name="arrowLeft" size={18} color={colors.muted} />
         <Text style={{ fontFamily: font.semibold, fontSize: 13, color: colors.muted }}>Tất cả chuyến đi</Text>
       </Pressable>
-      <View style={[styles.sideCover, { backgroundColor: trip.cover_color }]}>
-        <View style={[StyleSheet.absoluteFill, { opacity: 0.5 }]}>
-          <MapArt width="100%" height={140} dark pins={false} />
+      <View style={styles.sideCover}>
+        <View style={{ height: 64 }}>
+          <TripMotif
+            motif={motifFor(trip.destination)}
+            light={c.light}
+            main={c.main}
+            sun={c.sun}
+            width="100%"
+            height={64}
+          />
+          <PaperPlane size={18} color={c.dark} style={{ position: 'absolute', left: 12, top: 10 }} />
         </View>
-        <Text style={styles.sideStatus}>{tripStatusLine(trip.start_date, trip.end_date)}</Text>
-        <Text style={styles.sideName} numberOfLines={2}>
-          {trip.name}
-        </Text>
-        <Text style={styles.sideDates}>{formatDateRange(trip.start_date, trip.end_date)}</Text>
+        <View style={{ padding: 14, paddingTop: 10, gap: 2, backgroundColor: palette.purple }}>
+          <Text style={styles.sideStatus}>{tripStatusLine(trip.start_date, trip.end_date)}</Text>
+          <Text style={styles.sideName} numberOfLines={2}>
+            {trip.name}
+          </Text>
+          <Text style={styles.sideDates}>{formatDateRange(trip.start_date, trip.end_date)}</Text>
+        </View>
       </View>
       <View style={{ gap: 4 }}>
         {TABS.map((x) => {
@@ -271,7 +288,7 @@ const styles = StyleSheet.create({
     bottom: 0,
     backgroundColor: '#fff',
     borderTopWidth: 1,
-    borderTopColor: '#E4E8EF',
+    borderTopColor: '#ECEAF5',
     flexDirection: 'row',
     alignItems: 'flex-start',
     paddingTop: 8,
@@ -283,10 +300,11 @@ const styles = StyleSheet.create({
     height: 58,
     marginTop: -28,
     borderRadius: 20,
-    backgroundColor: colors.accent,
+    backgroundColor: palette.coral,
     alignItems: 'center',
     justifyContent: 'center',
-    boxShadow: '0 10px 22px rgba(232,73,47,0.4)',
+    transform: [{ rotate: '-6deg' }],
+    ...shadow.coral,
   },
   side: {
     width: 268,
@@ -298,15 +316,8 @@ const styles = StyleSheet.create({
     gap: 16,
   },
   backRow: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 32 },
-  sideCover: {
-    borderRadius: radius.lg,
-    padding: 16,
-    gap: 4,
-    overflow: 'hidden',
-    minHeight: 130,
-    justifyContent: 'flex-end',
-  },
-  sideStatus: { fontFamily: font.bold, fontSize: 11, color: 'rgba(255,255,255,0.85)' },
+  sideCover: { borderRadius: radius.lg, overflow: 'hidden', ...shadow.purple },
+  sideStatus: { fontFamily: font.extrabold, fontSize: 11, letterSpacing: 0.4, color: palette.purpleMist },
   sideName: { fontFamily: font.extrabold, fontSize: 20, lineHeight: 25, color: '#fff' },
   sideDates: { fontFamily: font.semibold, fontSize: 12, color: 'rgba(255,255,255,0.9)' },
   sideItem: {
@@ -317,7 +328,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     borderRadius: 12,
   },
-  sideItemOn: { backgroundColor: colors.ink },
+  sideItemOn: { backgroundColor: palette.purple },
   sideText: { flex: 1, fontFamily: font.bold, fontSize: 14, color: colors.inkSoft },
   sideCount: { fontFamily: font.bold, fontSize: 12, color: colors.muted },
 });

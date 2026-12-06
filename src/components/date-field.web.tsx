@@ -45,7 +45,7 @@ export function DateField({ label, value, onChange, error }: Props) {
             background: 'transparent',
             fontFamily: `${font.medium}, system-ui, sans-serif`,
             fontSize: 15,
-            color: value ? colors.ink : '#8C95A6',
+            color: value ? colors.ink : '#8E8BA8',
           },
         })}
       </View>

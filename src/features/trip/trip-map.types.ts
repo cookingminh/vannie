@@ -17,7 +17,7 @@ export type TripMapProps = {
 };
 
 export const pinColors = {
-  visited: '#0B7A66',
-  wish: '#E8492F',
-  stay: '#6D3FD6',
+  visited: '#0A7A5C',
+  wish: '#FF6B4A',
+  stay: '#5B3DF5',
 };

@@ -1,25 +1,35 @@
 import { router, useFocusEffect } from 'expo-router';
-import { useCallback, useMemo, useState } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
-import Animated, { FadeInDown, FadeOut, LinearTransition, ZoomIn } from 'react-native-reanimated';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import Animated, {
+  Easing,
+  FadeIn,
+  FadeInDown,
+  FadeOut,
+  LinearTransition,
+  useAnimatedStyle,
+  useSharedValue,
+  withRepeat,
+  withSequence,
+  withTiming,
+  ZoomIn,
+} from 'react-native-reanimated';
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Path } from 'react-native-svg';
 
+import { Logo, motifFor, PaperPlane, TripMotif } from '@/components/brand';
 import { useFeedback } from '@/components/feedback';
 import { Icon } from '@/components/icon';
-import { MapArt, SuitcaseArt } from '@/components/illustrations';
+import { SuitcaseArt } from '@/components/illustrations';
 import {
-  Appear,
   Avatar,
   AvatarStack,
-  Badge,
   Button,
   Card,
   EmptyState,
   ErrorState,
   Field,
   IconBubble,
-  IconButton,
-  SectionTitle,
   Skeleton,
   T,
 } from '@/components/ui';
@@ -30,39 +40,50 @@ import {
   joinByCode,
   listMyTrips,
   myPendingInvites,
+  tripSummaries,
   type TripWithMembers,
 } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import {
+  daysFromToday,
   formatDateRange,
-  formatMoney,
+  formatMoneyShort,
   friendlyError,
-  greeting,
+  parseISODate,
+  tripDays,
   tripPhase,
   tripStatusLine,
-  type TripPhase,
 } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
-import { colors, font, radius, shadow } from '@/lib/theme';
+import { colors, coverTheme, font, palette, shadow } from '@/lib/theme';
 import type { PendingInvite, Profile } from '@/lib/types';
 
-const groups: { key: TripPhase | 'undated'; title: string }[] = [
-  { key: 'ongoing', title: 'Đang đi' },
-  { key: 'planning', title: 'Sắp tới' },
-  { key: 'undated', title: 'Chưa chọn ngày' },
-  { key: 'done', title: 'Đã đi' },
+type Tab = 'upcoming' | 'live' | 'past';
+type Summary = Record<string, { spent: number; activities: number }>;
+
+const TABS: { key: Tab; label: string }[] = [
+  { key: 'upcoming', label: 'Sắp tới' },
+  { key: 'live', label: 'Đang đi' },
+  { key: 'past', label: 'Đã đi' },
 ];
+
+function groupOf(t: TripWithMembers): Tab {
+  if (!t.start_date && !t.end_date) return 'upcoming';
+  const p = tripPhase(t.start_date, t.end_date);
+  return p === 'ongoing' ? 'live' : p === 'done' ? 'past' : 'upcoming';
+}
 
 export default function Home() {
   const { session } = useAuth();
   const { toast, confirm } = useFeedback();
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
-  const wide = width >= 720;
+  const wide = width >= 900;
   const userId = session!.user.id;
 
   const [profile, setProfile] = useState<Profile | null>(null);
   const [trips, setTrips] = useState<TripWithMembers[] | null>(null);
+  const [sums, setSums] = useState<Summary>({});
   const [invites, setInvites] = useState<PendingInvite[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -70,13 +91,20 @@ export default function Home() {
   const [code, setCode] = useState('');
   const [codeError, setCodeError] = useState<string | null>(null);
   const [joining, setJoining] = useState(false);
+  const [tab, setTab] = useState<Tab | null>(null);
 
   const load = useCallback(async () => {
     try {
-      const [p, t, i] = await Promise.all([getMyProfile(userId), listMyTrips(), myPendingInvites()]);
+      const [p, t, i, s] = await Promise.all([
+        getMyProfile(userId),
+        listMyTrips(),
+        myPendingInvites(),
+        tripSummaries(),
+      ]);
       setProfile(p);
       setTrips(t);
       setInvites(i);
+      setSums(s);
       setError(null);
     } catch (e) {
       setError(friendlyError(e));
@@ -89,17 +117,21 @@ export default function Home() {
     }, [load]),
   );
 
-  const grouped = useMemo(() => {
-    const out: Record<string, TripWithMembers[]> = { ongoing: [], planning: [], undated: [], done: [] };
-    for (const t of trips ?? []) {
-      const key = !t.start_date && !t.end_date ? 'undated' : tripPhase(t.start_date, t.end_date);
-      out[key].push(t);
-    }
-    out.done.reverse();
+  const groups = useMemo(() => {
+    const out: Record<Tab, TripWithMembers[]> = { upcoming: [], live: [], past: [] };
+    for (const t of trips ?? []) out[groupOf(t)].push(t);
+    // Dated trips first, soonest first; undated ones last.
+    out.upcoming.sort((a, b) => (a.start_date ?? '9999').localeCompare(b.start_date ?? '9999'));
+    out.past.sort((a, b) => (b.end_date ?? '').localeCompare(a.end_date ?? ''));
     return out;
   }, [trips]);
 
-  const spotlight = grouped.ongoing[0] ?? grouped.planning[0] ?? null;
+  const featured = groups.upcoming.find((t) => t.start_date) ?? null;
+  const live = groups.live[0] ?? null;
+  // Default to the tab that has something in it.
+  const shownTab: Tab =
+    tab ??
+    (groups.upcoming.length ? 'upcoming' : groups.live.length ? 'live' : groups.past.length ? 'past' : 'upcoming');
 
   async function refresh() {
     setRefreshing(true);
@@ -159,7 +191,7 @@ export default function Home() {
   async function signOut() {
     const ok = await confirm({
       title: 'Đăng xuất?',
-      message: 'Bạn có thể đăng nhập lại bất cứ lúc nào.',
+      message: `Bạn đang đăng nhập bằng ${session?.user.email ?? 'tài khoản này'}. Có thể đăng nhập lại bất cứ lúc nào.`,
       confirmLabel: 'Đăng xuất',
       tone: 'default',
       icon: 'logOut',
@@ -168,127 +200,160 @@ export default function Home() {
   }
 
   const name = profile?.display_name || session?.user.email?.split('@')[0] || '';
+  const firstName = name.trim().split(/\s+/).pop() || 'bạn';
   const newTrip = () => router.push('/trips/new');
-  let idx = 1;
+
+  const inviteList = invites.length ? (
+    <Animated.View layout={LinearTransition} style={{ gap: 12 }}>
+      {invites.map((inv, i) => (
+        <InviteCard
+          key={inv.invite_id}
+          inv={inv}
+          index={i}
+          busy={busyInvite === inv.invite_id}
+          onAccept={() => onAccept(inv)}
+          onDecline={() => onDecline(inv)}
+        />
+      ))}
+    </Animated.View>
+  ) : null;
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }} edges={['top', 'left', 'right']}>
       <ScrollView
-        contentContainerStyle={[styles.container, { paddingBottom: wide ? 48 : 120 + insets.bottom }]}
+        contentContainerStyle={[
+          styles.container,
+          wide && styles.containerWide,
+          { paddingBottom: wide ? 56 : 120 + insets.bottom },
+        ]}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.ink} />}>
-        <Appear style={styles.header}>
-          <Avatar id={userId} name={name || '?'} size={44} />
-          <View style={{ flex: 1, minWidth: 0 }}>
-            <T variant="eyebrow">{greeting()}</T>
-            <T variant="h1" numberOfLines={1}>
-              {name || 'bạn'}
-            </T>
-          </View>
-          {wide ? <Button title="Chuyến đi mới" icon="plus" kind="dark" onPress={newTrip} /> : null}
-          <IconButton icon="logOut" label="Đăng xuất" onPress={signOut} />
-        </Appear>
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={palette.purple} />}>
+        {/* Header */}
+        <Animated.View entering={FadeIn.duration(400)} style={styles.header}>
+          <Logo size={wide ? 46 : 42} />
+          <View style={{ flex: 1 }} />
+          {wide ? <Button title="Chuyến mới" icon="plus" kind="coral" onPress={newTrip} /> : null}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Lời mời"
+            onPress={() =>
+              toast(invites.length ? `Bạn có ${invites.length} lời mời ngay bên dưới` : 'Chưa có lời mời mới', 'info')
+            }
+            style={styles.headBtn}>
+            <Icon name="bell" size={20} color={colors.ink} />
+            {invites.length ? <View style={styles.dot} /> : null}
+          </Pressable>
+          <Pressable accessibilityRole="button" accessibilityLabel="Tài khoản, đăng xuất" onPress={signOut}>
+            <View style={styles.meBox}>
+              <Avatar id={userId} name={name || '?'} size={44} ring="transparent" />
+            </View>
+          </Pressable>
+        </Animated.View>
+
+        <Animated.View entering={FadeInDown.delay(60).duration(450)} style={styles.helloRow}>
+          <Text style={[styles.hello, wide && { fontSize: 36, lineHeight: 44 }]}>
+            Chào {firstName},{wide ? ' ' : '\n'}đi đâu tiếp nhỉ?
+          </Text>
+          <PaperPlane size={wide ? 30 : 26} delay={400} style={{ marginBottom: wide ? 8 : 6 }} />
+        </Animated.View>
 
         {error ? <ErrorState message={error} onRetry={load} /> : null}
-
-        {invites.length > 0 ? (
-          <Animated.View layout={LinearTransition} style={{ gap: 10 }}>
-            <SectionTitle
-              title="Lời mời cho bạn"
-              icon="inbox"
-              right={<Badge label={`${invites.length}`} tone="red" />}
-            />
-            {invites.map((inv, i) => (
-              <Animated.View
-                key={inv.invite_id}
-                entering={FadeInDown.delay(i * 60)}
-                exiting={FadeOut.duration(180)}
-                layout={LinearTransition}
-                style={styles.invite}>
-                <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
-                  <View style={[styles.swatch, { backgroundColor: inv.cover_color }]}>
-                    <Icon name="mapPin" size={20} color="#fff" />
-                  </View>
-                  <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-                    <T style={styles.tripName} numberOfLines={1}>
-                      {inv.trip_name}
-                    </T>
-                    <T variant="small" numberOfLines={2}>
-                      <T variant="small" style={{ fontFamily: font.bold, color: colors.inkSoft }}>
-                        {inv.invited_by_name}
-                      </T>{' '}
-                      mời bạn {inv.role === 'viewer' ? 'xem chuyến' : 'cùng lên kế hoạch'} ·{' '}
-                      {formatDateRange(inv.start_date, inv.end_date)}
-                    </T>
-                  </View>
-                </View>
-                <View style={{ flexDirection: 'row', gap: 8 }}>
-                  <Button
-                    title="Tham gia"
-                    icon="check"
-                    size="sm"
-                    style={{ flex: 1 }}
-                    loading={busyInvite === inv.invite_id}
-                    onPress={() => onAccept(inv)}
-                  />
-                  <Button
-                    title="Từ chối"
-                    kind="secondary"
-                    size="sm"
-                    style={{ flex: 1 }}
-                    disabled={busyInvite === inv.invite_id}
-                    onPress={() => onDecline(inv)}
-                  />
-                </View>
-              </Animated.View>
-            ))}
-          </Animated.View>
-        ) : null}
 
         {trips === null && !error ? (
           <HomeSkeleton />
         ) : trips && trips.length === 0 ? (
-          <Appear index={1}>
-            <EmptyState
-              art={<SuitcaseArt size={128} />}
-              title="Chưa có chuyến đi nào"
-              body="Tạo chuyến đầu tiên rồi mời cả nhóm. Hoặc nhập mã tham gia bạn bè gửi cho bạn ở bên dưới."
-              action={<Button title="Tạo chuyến đi đầu tiên" icon="plus" onPress={newTrip} />}
-            />
-          </Appear>
+          <>
+            {inviteList}
+            <Animated.View entering={FadeInDown.delay(120)} style={{ position: 'relative' }}>
+              <EmptyState
+                art={<SuitcaseArt size={128} />}
+                title="Chưa có chuyến đi nào"
+                body="Tạo chuyến đầu tiên rồi mời cả nhóm. Hoặc nhập mã tham gia bạn bè gửi cho bạn ở bên dưới."
+                action={<Button title="Tạo chuyến đi đầu tiên" icon="plus" onPress={newTrip} />}
+              />
+              <PaperPlane size={24} color={palette.coral} style={{ position: 'absolute', top: 24, right: 28 }} />
+            </Animated.View>
+          </>
         ) : trips ? (
           <>
-            {spotlight ? (
-              <Appear index={idx++}>
-                <Spotlight trip={spotlight} />
-              </Appear>
-            ) : null}
-            {groups.map((g) => {
-              const list = grouped[g.key].filter((t) => t.id !== spotlight?.id);
-              if (list.length === 0) return null;
-              return (
-                <View key={g.key} style={{ gap: 10 }}>
-                  <Appear index={idx++}>
-                    <T variant="caps">{g.title}</T>
-                  </Appear>
-                  <View style={styles.grid}>
-                    {list.map((t) => (
-                      <Appear key={t.id} index={idx++} style={styles.gridItem}>
-                        <TripCard trip={t} dim={g.key === 'done'} />
-                      </Appear>
-                    ))}
-                  </View>
+            <View style={[styles.topRow, wide && { flexDirection: 'row' }]}>
+              {featured || live ? (
+                <Animated.View entering={FadeInDown.delay(120).duration(500)} style={wide ? { flex: 2 } : undefined}>
+                  <Featured trip={(featured ?? live)!} sum={sums[(featured ?? live)!.id]} wide={wide} />
+                </Animated.View>
+              ) : null}
+              {wide && (live && featured ? true : invites.length > 0) ? (
+                <View style={{ flex: 1, gap: 20, minWidth: 0 }}>
+                  {live && featured ? (
+                    <Animated.View entering={FadeInDown.delay(180).duration(500)}>
+                      <LiveCard trip={live} sum={sums[live.id]} />
+                    </Animated.View>
+                  ) : null}
+                  {inviteList}
                 </View>
-              );
-            })}
+              ) : null}
+            </View>
+            {!wide ? inviteList : null}
+
+            {/* Trip list */}
+            <Animated.View entering={FadeInDown.delay(220).duration(500)} style={{ gap: 14 }}>
+              <View style={[styles.listHead, wide && { flexDirection: 'row', alignItems: 'center' }]}>
+                <View
+                  style={{ flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', flex: 1 }}>
+                  <Text style={[styles.h2, wide && { fontSize: 24 }]}>Chuyến của bạn</Text>
+                  {!wide ? <Text style={styles.muted}>{trips.length} chuyến</Text> : null}
+                </View>
+                <View style={[styles.tabs, wide && { flex: 0, minWidth: 380 }]}>
+                  {TABS.map((t) => {
+                    const on = t.key === shownTab;
+                    return (
+                      <Pressable
+                        key={t.key}
+                        accessibilityRole="tab"
+                        accessibilityState={{ selected: on }}
+                        onPress={() => setTab(t.key)}
+                        style={[styles.tab, on && styles.tabOn]}>
+                        {t.key === 'live' && groups.live.length ? <LiveDot /> : null}
+                        <Text style={[styles.tabText, on && { color: colors.ink }]}>{t.label}</Text>
+                        <Text style={styles.tabCount}>{groups[t.key].length}</Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+
+              {groups[shownTab].length === 0 ? (
+                <View style={styles.emptyTab}>
+                  <PaperPlane size={22} color={palette.sky} />
+                  <Text style={[styles.muted, { textAlign: 'center' }]}>
+                    {shownTab === 'live'
+                      ? 'Chưa có chuyến nào đang đi.'
+                      : shownTab === 'past'
+                        ? 'Những chuyến đã đi sẽ nằm ở đây.'
+                        : 'Chưa có chuyến sắp tới. Lên kế hoạch một chuyến mới nhé!'}
+                  </Text>
+                </View>
+              ) : (
+                <View style={[styles.grid, !wide && { flexDirection: 'column' }]}>
+                  {groups[shownTab].map((t, i) => (
+                    <Animated.View
+                      key={`${shownTab}-${t.id}`}
+                      entering={FadeInDown.delay(i * 70).duration(420)}
+                      style={wide ? styles.gridItem : undefined}>
+                      {wide ? <TripTile trip={t} sum={sums[t.id]} /> : <TripRow trip={t} sum={sums[t.id]} />}
+                    </Animated.View>
+                  ))}
+                </View>
+              )}
+            </Animated.View>
           </>
         ) : null}
 
-        <Appear index={idx++}>
+        <Animated.View entering={FadeInDown.delay(300).duration(500)}>
           <Card>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-              <IconBubble name="ticket" color="#6D3FD6" bg="#EFE9FC" />
+              <IconBubble name="ticket" color={palette.purpleDark} bg={palette.purpleLight} />
               <View style={{ flex: 1 }}>
                 <T variant="h3">Có mã tham gia?</T>
                 <T variant="small">Nhập mã 8 ký tự bạn bè gửi để vào nhóm.</T>
@@ -322,80 +387,367 @@ export default function Home() {
               />
             </View>
           </Card>
-        </Appear>
+        </Animated.View>
       </ScrollView>
 
-      {!wide && trips && trips.length > 0 ? (
-        <Animated.View entering={ZoomIn.delay(300).springify()} style={[styles.fab, { bottom: 24 + insets.bottom }]}>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Tạo chuyến đi mới"
-            onPress={newTrip}
-            style={({ pressed }) => [styles.fabInner, pressed && { transform: [{ scale: 0.94 }] }]}>
-            <Icon name="plus" size={22} color="#fff" strokeWidth={2.6} />
-            <T style={{ fontFamily: font.bold, fontSize: 15, color: '#fff' }}>Chuyến đi mới</T>
-          </Pressable>
-        </Animated.View>
-      ) : null}
+      {!wide ? <BottomBar bottom={insets.bottom} onNew={newTrip} onMe={signOut} /> : null}
     </SafeAreaView>
   );
+}
+
+function open(trip: TripWithMembers, tab?: string) {
+  router.push({ pathname: '/trips/[id]', params: tab ? { id: trip.id, tab } : { id: trip.id } });
 }
 
 function people(trip: TripWithMembers) {
   return (trip.members ?? []).map((m) => ({ id: m.user_id, name: m.profile?.display_name ?? '?' }));
 }
 
-function open(trip: TripWithMembers) {
-  router.push({ pathname: '/trips/[id]', params: { id: trip.id } });
+/* ------------------------------------------------------------ Featured */
+
+function useCountdown(startISO: string | null) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!startISO) return;
+    const iv = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(iv);
+  }, [startISO]);
+  if (!startISO) return null;
+  const target = parseISODate(startISO).getTime();
+  const s = Math.max(0, Math.floor((target - now) / 1000));
+  return [
+    [Math.floor(s / 86400), 'NGÀY'],
+    [Math.floor((s % 86400) / 3600), 'GIỜ'],
+    [Math.floor((s % 3600) / 60), 'PHÚT'],
+    [s % 60, 'GIÂY'],
+  ] as const;
 }
 
-/** Large card for the ongoing or next upcoming trip. */
-function Spotlight({ trip }: { trip: TripWithMembers }) {
-  const phase = tripPhase(trip.start_date, trip.end_date);
+function Floaty({ size, color, style, delay = 0 }: { size: number; color: string; style: object; delay?: number }) {
+  const t = useSharedValue(0);
+  useEffect(() => {
+    const loop = withRepeat(
+      withSequence(
+        withTiming(1, { duration: 3000, easing: Easing.inOut(Easing.sin) }),
+        withTiming(0, { duration: 3000, easing: Easing.inOut(Easing.sin) }),
+      ),
+      -1,
+    );
+    const id = setTimeout(() => t.set(loop), delay);
+    return () => clearTimeout(id);
+  }, [t, delay]);
+  const anim = useAnimatedStyle(() => ({ transform: [{ translateY: -9 * t.get() }] }));
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={[
+        { position: 'absolute', width: size, height: size, borderRadius: size, backgroundColor: color },
+        style,
+        anim,
+      ]}
+    />
+  );
+}
+
+function Featured({
+  trip,
+  sum,
+  wide,
+}: {
+  trip: TripWithMembers;
+  sum?: { spent: number; activities: number };
+  wide: boolean;
+}) {
+  const isLive = groupOf(trip) === 'live';
+  const countdown = useCountdown(isLive ? null : trip.start_date);
+  const sub = [
+    formatDateRange(trip.start_date, trip.end_date),
+    `${trip.members.length} người`,
+    trip.destination,
+    wide && sum?.activities ? `${sum.activities} hoạt động đã lên lịch` : null,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  const day = isLive && trip.start_date ? -daysFromToday(trip.start_date) + 1 : 0;
+  const total = tripDays(trip.start_date, trip.end_date) ?? 0;
+  const stats: [string, string][] = isLive
+    ? [
+        [`${day}/${total}`, 'NGÀY'],
+        [formatMoneyShort(sum?.spent ?? 0), 'ĐÃ CHI'],
+        [`${sum?.activities ?? 0}`, 'HOẠT ĐỘNG'],
+      ]
+    : (countdown ?? []).map(([v, l]) => [String(v).padStart(2, '0'), l]);
+
+  return (
+    <View style={[styles.featured, wide && styles.featuredWide]}>
+      <Floaty size={wide ? 240 : 140} color={palette.sun} style={{ right: wide ? -50 : -30, top: wide ? -60 : -30 }} />
+      <Floaty
+        size={wide ? 48 : 34}
+        color={palette.coral}
+        style={{ right: wide ? 170 : 70, top: wide ? 60 : 40 }}
+        delay={900}
+      />
+      <Svg
+        width={wide ? 220 : 140}
+        height={60}
+        viewBox="0 0 140 60"
+        style={{ position: 'absolute', left: -10, bottom: wide ? 90 : 56, opacity: 0.35 }}
+        aria-hidden>
+        <Path
+          d="M0 40 C 30 10, 60 60, 90 30 S 130 20, 140 25"
+          fill="none"
+          stroke="#fff"
+          strokeWidth={2}
+          strokeDasharray="4 6"
+        />
+      </Svg>
+      <PaperPlane
+        size={wide ? 30 : 24}
+        color="#fff"
+        trailColor="#fff"
+        delay={200}
+        style={wide ? { position: 'absolute', right: 36, bottom: 96 } : { position: 'absolute', left: 104, top: 18 }}
+      />
+
+      <View style={{ gap: wide ? 20 : 14 }}>
+        <View style={[styles.pill, isLive && { backgroundColor: palette.mintLight }]}>
+          {isLive ? <LiveDot /> : null}
+          <Text style={[styles.pillText, isLive && { color: '#0A5E47' }]}>{isLive ? 'ĐANG ĐI' : 'SẮP TỚI'}</Text>
+        </View>
+        <View>
+          <Text style={[styles.featTitle, wide && { fontSize: 40, lineHeight: 46, maxWidth: 460 }]} numberOfLines={2}>
+            {trip.name}
+          </Text>
+          <Text style={[styles.featSub, wide && { fontSize: 15 }]}>{sub}</Text>
+        </View>
+        <View style={[styles.countRow, wide && { maxWidth: stats.length * 122 }]}>
+          {stats.map(([v, l]) => (
+            <View key={l} style={[styles.countBox, wide && { paddingVertical: 14, borderRadius: 20 }]}>
+              <Text style={[styles.countNum, wide && { fontSize: 34, lineHeight: 38 }]} numberOfLines={1}>
+                {v}
+              </Text>
+              <Text style={styles.countLabel}>{l}</Text>
+            </View>
+          ))}
+        </View>
+        <View style={styles.featFoot}>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flexShrink: 1 }}>
+            <AvatarStack people={people(trip)} size={30} ring={palette.purple} max={4} />
+            <Text style={styles.featBudgetLabel}>
+              Ngân sách{'\n'}
+              <Text style={styles.featBudget}>
+                {trip.budget_total ? formatMoneyShort(trip.budget_total, trip.currency) : 'Chưa đặt'}
+              </Text>
+            </Text>
+          </View>
+          <View style={{ flexDirection: 'row', gap: 8 }}>
+            {wide ? (
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => open(trip, 'calendar')}
+                style={({ pressed }) => [styles.ghostBtn, pressed && { opacity: 0.8 }]}>
+                <Text style={styles.ghostBtnText}>Xem lịch trình</Text>
+              </Pressable>
+            ) : null}
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Mở chuyến ${trip.name}`}
+              onPress={() => open(trip)}
+              style={({ pressed }) => [styles.openBtn, pressed && { transform: [{ scale: 0.96 }] }]}>
+              <Text style={styles.openBtnText}>Mở chuyến</Text>
+              <Icon name="arrowRight" size={16} color={colors.ink} strokeWidth={2.6} />
+            </Pressable>
+          </View>
+        </View>
+      </View>
+    </View>
+  );
+}
+
+function LiveDot() {
+  const t = useSharedValue(0);
+  useEffect(() => {
+    t.set(withRepeat(withTiming(1, { duration: 1600, easing: Easing.out(Easing.quad) }), -1));
+  }, [t]);
+  const ring = useAnimatedStyle(() => ({ opacity: 0.6 * (1 - t.get()), transform: [{ scale: 1 + 1.4 * t.get() }] }));
+  return (
+    <View style={{ width: 8, height: 8 }}>
+      <Animated.View style={[styles.liveDot, ring]} />
+      <View style={styles.liveDot} />
+    </View>
+  );
+}
+
+/** Wide screens: the ongoing trip next to the featured upcoming one. */
+function LiveCard({ trip, sum }: { trip: TripWithMembers; sum?: { spent: number; activities: number } }) {
+  const r = trip.budget_total ? (sum?.spent ?? 0) / trip.budget_total : 0;
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={`Mở chuyến ${trip.name}`}
       onPress={() => open(trip)}
-      style={({ pressed }) => [styles.spotlight, pressed && { transform: [{ scale: 0.985 }] }]}>
-      <View style={StyleSheet.absoluteFill}>
-        <MapArt width="100%" height={260} dark pins={false} />
+      style={({ pressed }) => [styles.liveCard, pressed && { transform: [{ scale: 0.985 }] }]}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+        <LiveDot />
+        <Text style={{ fontFamily: font.extrabold, fontSize: 13, color: '#0A5E47' }}>ĐANG ĐI</Text>
       </View>
-      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-        <Badge
-          label={phase === 'ongoing' ? 'Đang đi' : 'Chuyến sắp tới'}
-          tone="onDark"
-          icon={phase === 'ongoing' ? 'route' : 'clock'}
-        />
-        <AvatarStack people={people(trip)} ring={colors.ink} />
-      </View>
-      <View style={{ gap: 4 }}>
-        <T style={styles.spotTitle} numberOfLines={2}>
-          {trip.name}
-        </T>
-        <T style={styles.spotSub}>
-          {[trip.destination, formatDateRange(trip.start_date, trip.end_date)].filter(Boolean).join(' · ')}
-        </T>
-      </View>
-      <View style={styles.spotFooter}>
-        <View>
-          <T style={styles.spotLabel}>{phase === 'ongoing' ? 'Hôm nay' : 'Khởi hành'}</T>
-          <T style={{ fontFamily: font.extrabold, fontSize: 22, color: '#fff' }}>
-            {tripStatusLine(trip.start_date, trip.end_date)}
-          </T>
-        </View>
-        <View style={{ alignItems: 'flex-end' }}>
-          <T style={styles.spotLabel}>Ngân sách</T>
-          <T style={{ fontFamily: font.bold, fontSize: 16, color: '#fff' }}>
-            {trip.budget_total ? formatMoney(trip.budget_total, trip.currency) : 'Chưa đặt'}
-          </T>
-        </View>
+      <Text style={{ fontFamily: font.extrabold, fontSize: 20, color: colors.ink }} numberOfLines={1}>
+        {trip.name}
+      </Text>
+      <Text style={styles.muted}>
+        {tripStatusLine(trip.start_date, trip.end_date)} · {trip.members.length} người · đã chi{' '}
+        {formatMoneyShort(sum?.spent ?? 0, trip.currency)}
+        {trip.budget_total ? ` / ${formatMoneyShort(trip.budget_total, trip.currency)}` : ''}
+      </Text>
+      <BudgetBar pct={r * 100} color={r > 1 ? palette.coral : palette.mint} height={8} />
+      <View style={styles.liveNext}>
+        <Text style={{ fontFamily: font.medium, fontSize: 13, color: '#0A5E47' }}>
+          <Text style={{ fontFamily: font.extrabold }}>Mở lịch hôm nay</Text> · xem hoạt động tiếp theo và ghi chi tiêu
+        </Text>
       </View>
     </Pressable>
   );
 }
 
-function TripCard({ trip, dim }: { trip: TripWithMembers; dim?: boolean }) {
+/* ------------------------------------------------------------ Invites */
+
+function InviteCard({
+  inv,
+  index,
+  busy,
+  onAccept,
+  onDecline,
+}: {
+  inv: PendingInvite;
+  index: number;
+  busy: boolean;
+  onAccept: () => void;
+  onDecline: () => void;
+}) {
+  const c = coverTheme(inv.cover_color);
+  return (
+    <Animated.View
+      entering={FadeInDown.delay(160 + index * 60)}
+      exiting={FadeOut.duration(180)}
+      layout={LinearTransition}
+      style={styles.invite}>
+      <View style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
+        <View style={[styles.inviteAvatar, { backgroundColor: c.main }]}>
+          <Text style={{ fontFamily: font.extrabold, fontSize: 16, color: c.on }}>
+            {(inv.invited_by_name || '?').trim().split(/\s+/).pop()![0]?.toUpperCase()}
+          </Text>
+        </View>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={styles.inviteText}>
+            <Text style={{ fontFamily: font.extrabold }}>{inv.invited_by_name}</Text> mời bạn{' '}
+            {inv.role === 'viewer' ? 'xem' : 'vào'} <Text style={{ fontFamily: font.extrabold }}>{inv.trip_name}</Text>
+          </Text>
+          <Text style={styles.inviteSub}>
+            {formatDateRange(inv.start_date, inv.end_date)} · {inv.role === 'viewer' ? 'chỉ xem' : 'cùng lên kế hoạch'}
+          </Text>
+        </View>
+      </View>
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <Button title="Tham gia" kind="dark" size="sm" style={{ flex: 2 }} loading={busy} onPress={onAccept} />
+        <Button title="Để sau" kind="light" size="sm" style={{ flex: 1 }} disabled={busy} onPress={onDecline} />
+      </View>
+    </Animated.View>
+  );
+}
+
+/* ------------------------------------------------------------ Trip cards */
+
+function tripMeta(trip: TripWithMembers, sum?: { spent: number }) {
+  const g = groupOf(trip);
+  const spent = sum?.spent ?? 0;
+  const budget = trip.budget_total ?? 0;
+  const r = budget ? spent / budget : 0;
+  let tag = tripStatusLine(trip.start_date, trip.end_date);
+  let tagBg: string = palette.sunLight;
+  let tagFg: string = palette.sunDark;
+  if (g === 'live') {
+    tagBg = palette.mintLight;
+    tagFg = '#0A5E47';
+  } else if (g === 'past') {
+    if (budget && spent > budget) {
+      tag = `Vượt ${formatMoneyShort(spent - budget, trip.currency)}`;
+      tagBg = palette.coralLight;
+      tagFg = '#A42E14';
+    } else {
+      tag = budget && spent ? `Tiết kiệm ${formatMoneyShort(budget - spent, trip.currency)}` : 'Đã đi';
+      tagBg = palette.mintLight;
+      tagFg = '#0A5E47';
+    }
+  }
+  const bar = r > 1 ? palette.coral : g === 'live' ? palette.mint : palette.purple;
+  const money =
+    spent && budget
+      ? `${formatMoneyShort(spent, trip.currency)} / ${formatMoneyShort(budget, trip.currency)}`
+      : spent
+        ? `Đã chi ${formatMoneyShort(spent, trip.currency)}`
+        : budget
+          ? `Ngân sách ${formatMoneyShort(budget, trip.currency)}`
+          : 'Chưa có ngân sách';
+  return { tag, tagBg, tagFg, bar, money, pct: Math.min(100, r * 100), hasMoney: !!(spent || budget) };
+}
+
+function BudgetBar({ pct, color, height = 6 }: { pct: number; color: string; height?: number }) {
+  return (
+    <View style={{ height, borderRadius: 99, backgroundColor: colors.line, overflow: 'hidden', flex: 1 }}>
+      <View style={{ width: `${pct}%`, height: '100%', borderRadius: 99, backgroundColor: color }} />
+    </View>
+  );
+}
+
+function TripRow({ trip, sum }: { trip: TripWithMembers; sum?: { spent: number } }) {
+  const c = coverTheme(trip.cover_color);
+  const m = tripMeta(trip, sum);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Mở chuyến ${trip.name}`}
+      onPress={() => open(trip)}
+      style={({ pressed }) => [styles.row, pressed && { transform: [{ scale: 0.98 }] }]}>
+      <View style={{ width: 68, height: 68, borderRadius: 18, overflow: 'hidden' }}>
+        <TripMotif
+          motif={motifFor(trip.destination)}
+          light={c.light}
+          main={c.main}
+          sun={c.sun}
+          width={68}
+          height={68}
+        />
+      </View>
+      <View style={{ flex: 1, minWidth: 0, gap: 4 }}>
+        <Text style={styles.rowTitle} numberOfLines={1}>
+          {trip.name}
+        </Text>
+        <Text style={styles.rowSub} numberOfLines={1}>
+          {formatDateRange(trip.start_date, trip.end_date)} · {trip.members.length} người
+        </Text>
+        {m.hasMoney ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            <BudgetBar pct={m.pct} color={m.bar} />
+            <Text style={styles.rowMoney} numberOfLines={1}>
+              {m.money}
+            </Text>
+          </View>
+        ) : (
+          <Text style={styles.rowMoney} numberOfLines={1}>
+            {m.money}
+          </Text>
+        )}
+      </View>
+      <View style={[styles.tag, { backgroundColor: m.tagBg }]}>
+        <Text style={[styles.tagText, { color: m.tagFg }]}>{m.tag}</Text>
+      </View>
+    </Pressable>
+  );
+}
+
+function TripTile({ trip, sum }: { trip: TripWithMembers; sum?: { spent: number } }) {
+  const c = coverTheme(trip.cover_color);
+  const m = tripMeta(trip, sum);
   return (
     <Pressable
       accessibilityRole="button"
@@ -404,117 +756,260 @@ function TripCard({ trip, dim }: { trip: TripWithMembers; dim?: boolean }) {
       style={(state) => {
         const { pressed, hovered } = state as { pressed: boolean; hovered?: boolean };
         return [
-          styles.tripCard,
-          hovered && { transform: [{ translateY: -3 }], ...shadow.raised },
+          styles.tile,
+          hovered && { transform: [{ translateY: -4 }], boxShadow: '0 14px 30px rgba(28,24,56,.1)' },
           pressed && { transform: [{ scale: 0.98 }] },
-          dim && { opacity: 0.8 },
         ];
       }}>
-      <View style={[styles.cover, { backgroundColor: trip.cover_color }]}>
-        <View style={[StyleSheet.absoluteFill, { opacity: 0.5 }]}>
-          <MapArt width="100%" height={140} dark pins={false} />
+      <View>
+        <TripMotif
+          motif={motifFor(trip.destination)}
+          light={c.light}
+          main={c.main}
+          sun={c.sun}
+          width="100%"
+          height={130}
+        />
+        <View style={[styles.tag, { position: 'absolute', top: 14, left: 14, backgroundColor: m.tagBg }]}>
+          <Text style={[styles.tagText, { color: m.tagFg, fontSize: 12 }]}>{m.tag}</Text>
         </View>
-        <Badge label={tripStatusLine(trip.start_date, trip.end_date)} tone="onDark" />
-        <T style={styles.coverTitle} numberOfLines={2}>
-          {trip.name}
-        </T>
-        {trip.destination ? (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-            <Icon name="mapPin" size={13} color="rgba(255,255,255,0.88)" />
-            <T style={styles.coverSub} numberOfLines={1}>
-              {trip.destination}
-            </T>
-          </View>
-        ) : null}
       </View>
-      <View style={styles.tripBody}>
-        <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-            <Icon name="calendar" size={14} color={colors.muted} />
-            <T variant="label">{formatDateRange(trip.start_date, trip.end_date)}</T>
-          </View>
-          <T variant="small" numberOfLines={1}>
-            {trip.members.length} người
-            {trip.budget_total ? ` · ${formatMoney(trip.budget_total, trip.currency)}` : ''}
-          </T>
+      <View style={{ padding: 16, paddingTop: 14, gap: 6 }}>
+        <Text style={[styles.rowTitle, { fontSize: 17 }]} numberOfLines={1}>
+          {trip.name}
+        </Text>
+        <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+          <Text style={styles.rowSub} numberOfLines={1}>
+            {formatDateRange(trip.start_date, trip.end_date)} · {trip.members.length} người
+          </Text>
+          <AvatarStack people={people(trip)} size={24} max={3} />
         </View>
-        <AvatarStack people={people(trip)} size={28} max={3} />
+        <View style={{ flexDirection: 'row', marginTop: 4 }}>
+          <BudgetBar pct={m.pct} color={m.bar} />
+        </View>
+        <Text style={styles.rowMoney}>{m.money}</Text>
       </View>
     </Pressable>
+  );
+}
+
+/* ------------------------------------------------------------ Bottom bar */
+
+function BottomBar({ bottom, onNew, onMe }: { bottom: number; onNew: () => void; onMe: () => void }) {
+  return (
+    <View style={[styles.nav, { paddingBottom: 10 + bottom }]}>
+      <View style={styles.navItem}>
+        <Icon name="home" size={22} color={palette.purple} strokeWidth={2.2} />
+        <Text style={[styles.navText, { color: palette.purple, fontFamily: font.extrabold }]}>Trang chủ</Text>
+      </View>
+      <View style={{ flex: 1, alignItems: 'center' }}>
+        <Animated.View entering={ZoomIn.delay(300).springify()}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Tạo chuyến đi mới"
+            onPress={onNew}
+            style={({ pressed }) => [styles.plus, pressed && { transform: [{ rotate: '-6deg' }, { scale: 0.94 }] }]}>
+            <Icon name="plus" size={28} color={colors.ink} strokeWidth={2.8} />
+          </Pressable>
+        </Animated.View>
+      </View>
+      <Pressable accessibilityRole="button" accessibilityLabel="Tài khoản" onPress={onMe} style={styles.navItem}>
+        <Icon name="user" size={22} color={colors.muted} />
+        <Text style={styles.navText}>Tôi</Text>
+      </Pressable>
+    </View>
   );
 }
 
 function HomeSkeleton() {
   return (
     <View style={{ gap: 14 }}>
-      <Skeleton height={210} r={radius.xl} />
-      <Skeleton width={90} height={12} />
-      <View style={styles.grid}>
-        {[0, 1].map((i) => (
-          <View key={i} style={[styles.gridItem, styles.tripCard]}>
-            <Skeleton height={130} r={0} />
-            <View style={{ padding: 14, gap: 8 }}>
-              <Skeleton width="60%" height={14} />
-              <Skeleton width="40%" height={12} />
-            </View>
-          </View>
-        ))}
-      </View>
+      <Skeleton height={300} r={30} />
+      <Skeleton width={160} height={18} />
+      <Skeleton height={44} r={16} />
+      {[0, 1].map((i) => (
+        <Skeleton key={i} height={92} r={22} />
+      ))}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { width: '100%', maxWidth: 980, alignSelf: 'center', padding: 20, gap: 18 },
-  header: { flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 2 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 14 },
-  gridItem: { flexGrow: 1, flexBasis: 280, maxWidth: '100%' },
-  invite: {
+  container: { width: '100%', maxWidth: 1200, alignSelf: 'center', padding: 20, paddingTop: 14, gap: 18 },
+  containerWide: { paddingHorizontal: 28, gap: 26 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  headBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
     backgroundColor: '#fff',
-    borderRadius: radius.lg,
-    padding: 14,
-    gap: 12,
-    borderWidth: 1.5,
-    borderColor: '#F8D3CB',
-    ...shadow.card,
+    alignItems: 'center',
+    justifyContent: 'center',
+    boxShadow: '0 2px 8px rgba(28,24,56,.06)',
   },
-  spotlight: {
-    backgroundColor: colors.ink,
-    borderRadius: radius.xl,
+  dot: {
+    position: 'absolute',
+    top: 9,
+    right: 10,
+    width: 10,
+    height: 10,
+    borderRadius: 5,
+    backgroundColor: palette.coral,
+    borderWidth: 2,
+    borderColor: '#fff',
+  },
+  meBox: { borderRadius: 14, overflow: 'hidden' },
+  helloRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 6 },
+  hello: { fontFamily: font.extrabold, fontSize: 28, lineHeight: 34, letterSpacing: -0.5, color: colors.ink },
+  topRow: { gap: 18 },
+
+  featured: {
+    backgroundColor: palette.purple,
+    borderRadius: 30,
     padding: 20,
-    gap: 18,
     overflow: 'hidden',
-    minHeight: 220,
-    justifyContent: 'space-between',
-    ...shadow.raised,
+    ...shadow.purple,
   },
-  spotTitle: { fontFamily: font.extrabold, fontSize: 28, lineHeight: 34, letterSpacing: -0.6, color: '#fff' },
-  spotSub: { fontFamily: font.medium, fontSize: 14, color: '#DDE3EE' },
-  spotLabel: { fontFamily: font.medium, fontSize: 12, color: colors.mutedOnDark },
-  spotFooter: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-end',
-    borderTopWidth: 1,
-    borderTopColor: 'rgba(255,255,255,0.12)',
-    paddingTop: 14,
-  },
-  tripCard: { backgroundColor: '#fff', borderRadius: radius.lg, overflow: 'hidden', ...shadow.card },
-  cover: { padding: 16, minHeight: 140, justifyContent: 'flex-end', gap: 6, overflow: 'hidden' },
-  coverTitle: { fontFamily: font.extrabold, fontSize: 21, lineHeight: 26, color: '#fff', letterSpacing: -0.4 },
-  coverSub: { fontFamily: font.medium, fontSize: 13, color: 'rgba(255,255,255,0.88)' },
-  tripBody: { flexDirection: 'row', alignItems: 'center', padding: 14, gap: 8 },
-  tripName: { fontFamily: font.bold, fontSize: 15, color: colors.ink },
-  swatch: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
-  fab: { position: 'absolute', right: 20 },
-  fabInner: {
+  featuredWide: { borderRadius: 34, padding: 32 },
+  pill: {
+    alignSelf: 'flex-start',
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    backgroundColor: colors.accent,
+    gap: 6,
+    backgroundColor: '#fff',
     borderRadius: 99,
-    paddingHorizontal: 20,
-    height: 56,
-    ...shadow.raised,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  pillText: { fontFamily: font.extrabold, fontSize: 11, letterSpacing: 0.7, color: palette.purpleDark },
+  featTitle: {
+    fontFamily: font.extrabold,
+    fontSize: 25,
+    lineHeight: 30,
+    letterSpacing: -0.5,
+    color: '#fff',
+    maxWidth: 240,
+  },
+  featSub: { fontFamily: font.medium, fontSize: 13, color: palette.purpleMist, marginTop: 6 },
+  countRow: { flexDirection: 'row', gap: 8 },
+  countBox: {
+    flex: 1,
+    backgroundColor: 'rgba(255,255,255,0.16)',
+    borderRadius: 16,
+    paddingTop: 10,
+    paddingBottom: 8,
+    alignItems: 'center',
+  },
+  countNum: {
+    fontFamily: font.extrabold,
+    fontSize: 24,
+    lineHeight: 28,
+    color: '#fff',
+    fontVariant: ['tabular-nums'],
+  },
+  countLabel: { fontFamily: font.bold, fontSize: 10, letterSpacing: 0.6, color: palette.purpleMist, marginTop: 2 },
+  featFoot: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10 },
+  featBudgetLabel: { fontFamily: font.medium, fontSize: 12, color: palette.purpleMist },
+  featBudget: { fontFamily: font.extrabold, fontSize: 14, color: '#fff' },
+  openBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#fff',
+    borderRadius: 99,
+    minHeight: 44,
+    paddingHorizontal: 16,
+  },
+  openBtnText: { fontFamily: font.extrabold, fontSize: 14, color: colors.ink },
+  ghostBtn: {
+    borderWidth: 1.5,
+    borderColor: 'rgba(255,255,255,0.6)',
+    borderRadius: 99,
+    minHeight: 44,
+    paddingHorizontal: 18,
+    justifyContent: 'center',
+  },
+  ghostBtnText: { fontFamily: font.bold, fontSize: 14, color: '#fff' },
+  liveDot: { position: 'absolute', width: 8, height: 8, borderRadius: 4, backgroundColor: palette.mint },
+
+  liveCard: { backgroundColor: '#fff', borderRadius: 28, padding: 22, gap: 12, ...shadow.card },
+  liveNext: { backgroundColor: palette.mintLight, borderRadius: 16, paddingVertical: 10, paddingHorizontal: 12 },
+
+  invite: { backgroundColor: palette.sunLight, borderRadius: 22, padding: 14, gap: 12 },
+  inviteAvatar: { width: 42, height: 42, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  inviteText: { fontFamily: font.medium, fontSize: 14, lineHeight: 20, color: colors.ink },
+  inviteSub: { fontFamily: font.medium, fontSize: 12, color: palette.sunDark, marginTop: 2 },
+
+  listHead: { gap: 12, justifyContent: 'space-between' },
+  h2: { fontFamily: font.extrabold, fontSize: 19, color: colors.ink },
+  muted: { fontFamily: font.medium, fontSize: 13, color: colors.muted },
+  tabs: { flexDirection: 'row', gap: 6, backgroundColor: colors.line, borderRadius: 16, padding: 4 },
+  tab: {
+    flex: 1,
+    minHeight: 40,
+    borderRadius: 12,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+  },
+  tabOn: { backgroundColor: '#fff', boxShadow: '0 2px 8px rgba(28,24,56,.1)' },
+  tabText: { fontFamily: font.extrabold, fontSize: 13, color: colors.muted },
+  tabCount: { fontFamily: font.bold, fontSize: 11, color: colors.muted, opacity: 0.8 },
+  emptyTab: {
+    backgroundColor: '#fff',
+    borderRadius: 22,
+    padding: 22,
+    alignItems: 'center',
+    gap: 10,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: colors.border,
+  },
+
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 18 },
+  gridItem: { flexGrow: 1, flexBasis: 260, maxWidth: '100%' },
+  row: {
+    backgroundColor: '#fff',
+    borderRadius: 22,
+    padding: 12,
+    flexDirection: 'row',
+    gap: 12,
+    alignItems: 'center',
+    ...shadow.card,
+  },
+  rowTitle: { fontFamily: font.extrabold, fontSize: 15, color: colors.ink },
+  rowSub: { fontFamily: font.medium, fontSize: 12, color: colors.muted, flexShrink: 1 },
+  rowMoney: { fontFamily: font.bold, fontSize: 11, color: colors.muted },
+  tag: { alignSelf: 'flex-start', borderRadius: 99, paddingHorizontal: 8, paddingVertical: 4 },
+  tagText: { fontFamily: font.extrabold, fontSize: 11 },
+  tile: { backgroundColor: '#fff', borderRadius: 26, overflow: 'hidden', ...shadow.card },
+
+  nav: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    bottom: 0,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    paddingTop: 10,
+    backgroundColor: '#fff',
+    borderTopLeftRadius: 26,
+    borderTopRightRadius: 26,
+    boxShadow: '0 -6px 24px rgba(28,24,56,.06)',
+  },
+  navItem: { flex: 1, alignItems: 'center', gap: 4, minHeight: 48 },
+  navText: { fontFamily: font.bold, fontSize: 11, color: colors.muted },
+  plus: {
+    width: 60,
+    height: 60,
+    marginTop: -28,
+    borderRadius: 22,
+    backgroundColor: palette.coral,
+    alignItems: 'center',
+    justifyContent: 'center',
+    transform: [{ rotate: '-6deg' }],
+    ...shadow.coral,
   },
 });

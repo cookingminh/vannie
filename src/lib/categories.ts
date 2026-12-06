@@ -4,27 +4,27 @@ import type { Category } from './types';
 
 export type CategoryInfo = { key: Category; name: string; color: string; bg: string; icon: IconName };
 
-// Colours from the mockup.
+// "Hè rực rỡ" category colours (Brand page): text/icon colour and soft background.
 export const CATEGORIES: Record<Category, CategoryInfo> = {
-  go: { key: 'go', name: 'Đi lại', color: '#1F4FD8', bg: '#E3ECFD', icon: 'catGo' },
-  stay: { key: 'stay', name: 'Chỗ ở', color: '#6D3FD6', bg: '#ECE5FB', icon: 'catStay' },
-  eat: { key: 'eat', name: 'Ăn uống', color: '#C2410C', bg: '#FDE8DC', icon: 'catEat' },
-  play: { key: 'play', name: 'Vui chơi', color: '#0B7A66', bg: '#DDF5EC', icon: 'catPlay' },
-  shop: { key: 'shop', name: 'Mua sắm', color: '#B8326F', bg: '#FBE3EE', icon: 'catShop' },
-  other: { key: 'other', name: 'Khác', color: '#5B6577', bg: '#EDF0F5', icon: 'catOther' },
+  go: { key: 'go', name: 'Đi lại', color: '#0B63B0', bg: '#E2F2FF', icon: 'catGo' },
+  stay: { key: 'stay', name: 'Chỗ ở', color: '#4326D9', bg: '#EEEBFF', icon: 'catStay' },
+  eat: { key: 'eat', name: 'Ăn uống', color: '#C2391C', bg: '#FFE8E1', icon: 'catEat' },
+  play: { key: 'play', name: 'Vui chơi', color: '#0A7A5C', bg: '#DCF7EE', icon: 'catPlay' },
+  shop: { key: 'shop', name: 'Mua sắm', color: '#8A5C00', bg: '#FFF5D6', icon: 'catShop' },
+  other: { key: 'other', name: 'Khác', color: '#5C5A78', bg: '#ECEAF5', icon: 'catOther' },
 };
 
 export const CATEGORY_ORDER: Category[] = ['go', 'stay', 'eat', 'play', 'shop', 'other'];
 
 /** Traffic-light colour for a spent/planned ratio. */
 export function ratioTone(r: number): string {
-  if (r > 1) return '#C2281C';
-  if (r > 0.85) return '#B45309';
-  return '#0B7A66';
+  if (r > 1) return '#C2391C';
+  if (r > 0.85) return '#7A5200';
+  return '#0A7A5C';
 }
 
 export function ratioBar(r: number, base: string): string {
-  if (r > 1) return '#E0452C';
-  if (r > 0.85) return '#E59A1A';
+  if (r > 1) return '#FF6B4A';
+  if (r > 0.85) return '#FFC93C';
   return base;
 }
