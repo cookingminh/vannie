@@ -294,3 +294,9 @@ insert into public.trip_budgets (trip_id, category, amount) values
   ('a0000000-0000-4000-8000-000000000005', 'shop', 5000000);
 
 drop table seed_items;
+
+-- Expenses tied to a planned activity happened at its start time.
+update public.expenses e
+   set spent_at = a.start_time
+  from public.activities a
+ where e.activity_id = a.id and a.start_time is not null;

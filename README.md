@@ -12,10 +12,13 @@ A group trip planner. One codebase runs on **web, iOS and Android** (Expo + Reac
 - **Plan** (`Lịch trình`): on wide screens (≥900px) the schedule and the map share one page, schedule on the left and map on the right. On phones they are two tabs.
   - **Journey** (`Hành trình`, the default): the whole trip as one vertical story. A route strip shows past days, today and what's left (tap a day to jump to it). Each day is a chapter with its stops on a rail: time and duration, category, place (tap to see it on the map), a photo of the place, the cost (planned or spent), and the leg to the next stop (distance, walk or ride time, free time, or a warning when the timing is tight). The stop happening right now pulses; past days fold up while the trip is running.
   - **Day** (opening a day also highlights it on the map): a ticket strip to pick the day, a purple summary card (route of the day, start and return times, spent vs. planned), a "next up" card with a countdown on the current day, and an hour grid with night hours tinted, travel legs in the gaps, a live "now" line and the activity happening right now highlighted. On wide screens a sticky side column shows untimed items and where the day's money goes, by category.
-  - **Week**: a vertical calendar with the days as columns and time running down in 30-minute slots. Drag over empty slots (or tap one on a touch screen) to pick a range such as 08:30–10:00, and a form opens to plan it. Tap a day's header to highlight that day on the map. Below: highlight tiles (busiest day, priciest day, spent so far) and a planned vs. spent bar chart per day.
+  - **Week**: a vertical calendar with the days as columns and time running down in 30-minute slots. Drag over empty slots (or tap one on a touch screen) to pick a range such as 08:30–10:00, and a form opens to plan it. Dragging also works over an existing activity (a plain click opens it), and each day keeps a free strip on the right, so one time slot can hold several activities. Tap a day's header to highlight that day on the map. Below: highlight tiles (busiest day, priciest day, spent so far) and a planned vs. spent bar chart per day.
   - **Month**: the trip drawn as a band across the month, with departure and return days, today, and coloured dots per activity, plus a card per trip day with its route, category mix and budget status.
-  - Tap an empty hour in the Day view to add an activity there. Each activity has a category, estimated cost, place and note, and shows what was actually spent on it.
+  - Tap an empty hour in the Day view to add an activity there. Each activity has a category, estimated cost, place and note, and lists what was actually spent on it (tap an entry to fix the amount, payer or split).
+  - "Where?" in the activity form is a small map: tap one of the trip's pins, search for a place, or drop a new pin, name it and save it to the trip's map in one step.
+  - **Spending log** (`Nhật kí chi tiêu`): the Day view lists every expense of the day by time, planned or not. Unplanned purchases also show as coral markers on the hour grid (and as dots in the week grid).
 - **Expenses and splitting** (`Chia tiền`):
+  - The "+" button (top bar on wide screens) opens a menu: "Ghi chi tiêu ngay" logs a purchase right now with today's date and the current time, "Lên kế hoạch" adds an activity, "Khoản chi khác" adds an expense for any day. Expenses can carry a time of day.
   - Add an expense with a keypad (typing on web works too), choosing who paid and who shares it.
   - Each member gets a balance, and the app suggests the fewest transfers to settle up.
   - Tap "Đã trả" to record a payment, and undo it from the history.
@@ -105,6 +108,8 @@ Look and feel follow the approved mockup's "Hè rực rỡ" palette (`src/lib/th
 - Money is stored as `bigint` in the currency's smallest unit (VND has none), with a `currency` column for later multi-currency support.
 
 ## Maps
+
+- Web base map: Esri's World Street Map is the base layer everywhere, and OpenStreetMap tiles are laid on top from zoom 8 except over the South China Sea, where the OSM tiles show another country's claims over Hoàng Sa and Trường Sa. The app adds its own labels naming both archipelagos as Vietnam's. Esri's free tiles are for development and light use; check Esri's terms (or switch provider) before going to production.
 
 - Web uses Leaflet with the standard OpenStreetMap tiles (softened with a CSS filter). That's fine for development and light use; for production traffic, switch to a tile provider with a key (MapTiler, Stadia, Mapbox…) in `trip-map.web.tsx`, per the [OSM tile usage policy](https://operations.osmfoundation.org/policies/tiles/).
 - iOS uses Apple Maps and Android uses Google Maps via `react-native-maps`. Android release builds need a Google Maps API key (`android.config.googleMaps.apiKey` in `app.json`).

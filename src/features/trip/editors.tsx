@@ -18,12 +18,13 @@ import {
   setBudgets,
 } from '@/lib/api';
 import { CATEGORIES, CATEGORY_ORDER } from '@/lib/categories';
-import { dayShort, dow, fromMin, hhmm, toMin, todayISO } from '@/lib/dates';
+import { dayShort, dow, fromMin, hhmm, nowMinutes, toMin, todayISO } from '@/lib/dates';
 import { formatMoney, formatMoneyShort, friendlyError, parseISODate, parseMoney } from '@/lib/format';
 import { colors, font, radius } from '@/lib/theme';
 import type { Activity, Category, Expense, Place, PlaceKind } from '@/lib/types';
 
 import { CatChip, PersonChip, SmallLabel } from './bits';
+import { PlacePicker } from './place-picker';
 import { useTrip, type Editor } from './trip-context';
 
 /** Renders whichever editor sheet is open. */
@@ -238,30 +239,7 @@ function ActivitySheet({ visible, editor }: { visible: boolean; editor: Extract<
         ))}
       </ScrollView>
       <MoneyField label="Chi phí dự kiến (cả nhóm)" value={est} onChange={ro ? () => {} : setEst} />
-      {t.places.length ? (
-        <View style={{ gap: 6 }}>
-          <SmallLabel>Ở đâu?</SmallLabel>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
-            <Pressable
-              onPress={() => !ro && setPlaceId(null)}
-              style={[styles.dayBtn, !placeId && { backgroundColor: colors.accent, borderColor: colors.accent }]}>
-              <Text style={[styles.dayBtnText, !placeId && { color: '#fff' }]}>Không gắn</Text>
-            </Pressable>
-            {t.places.map((p) => {
-              const on = p.id === placeId;
-              return (
-                <Pressable
-                  key={p.id}
-                  onPress={() => !ro && setPlaceId(p.id)}
-                  style={[styles.dayBtn, on && { backgroundColor: colors.accent, borderColor: colors.accent }]}>
-                  <Icon name={p.kind === 'stay' ? 'catStay' : 'mapPin'} size={14} color={on ? '#fff' : colors.muted} />
-                  <Text style={[styles.dayBtnText, on && { color: '#fff' }]}>{p.name}</Text>
-                </Pressable>
-              );
-            })}
-          </ScrollView>
-        </View>
-      ) : null}
+      <PlacePicker value={placeId} onChange={setPlaceId} readOnly={ro} />
       <Field
         label="Ghi chú"
         value={note}
@@ -298,6 +276,29 @@ function ActivitySheet({ visible, editor }: { visible: boolean; editor: Extract<
           ) : null}
         </View>
       ) : null}
+      {linked.length ? (
+        <View style={{ gap: 6 }}>
+          <SmallLabel>Các khoản đã chi (chạm để sửa số tiền, người trả…)</SmallLabel>
+          {linked.map((x) => (
+            <Pressable
+              key={x.id}
+              accessibilityRole="button"
+              accessibilityLabel={`Sửa khoản chi ${x.title}`}
+              onPress={() => t.openEditor({ kind: 'expense', expense: x })}
+              style={({ pressed, hovered }) => [
+                styles.linkedRow,
+                (pressed || hovered) && { backgroundColor: '#E8E6F2' },
+              ]}>
+              <Text style={styles.linkedTime}>{hhmm(x.spent_at) || dayShort(x.spent_on)}</Text>
+              <Text style={styles.linkedTitle} numberOfLines={1}>
+                {x.title} · {t.memberName(x.paid_by)} trả
+              </Text>
+              <Text style={styles.linkedMoney}>{formatMoney(x.amount)}</Text>
+              {!ro ? <Icon name="edit" size={14} color={colors.muted} /> : null}
+            </Pressable>
+          ))}
+        </View>
+      ) : null}
     </Sheet>
   );
 }
@@ -318,7 +319,13 @@ function ExpenseSheet({ visible, editor }: { visible: boolean; editor: Extract<E
   const [amount, setAmount] = useState(e ? String(e.amount) : '');
   const [cat, setCat] = useState<Category>(e?.category ?? act?.category ?? 'eat');
   const [title, setTitle] = useState(e?.title ?? act?.title ?? '');
-  const [day, setDay] = useState(e?.spent_on ?? act?.day ?? editor.day ?? defaultDay(t.days));
+  const [day, setDay] = useState(
+    e?.spent_on ?? act?.day ?? editor.day ?? (editor.now ? todayISO() : defaultDay(t.days)),
+  );
+  // Logged on the spot: the current time. Otherwise the linked activity's start, if any.
+  const [time, setTime] = useState(
+    hhmm(e?.spent_at) || (editor.now ? fromMin(nowMinutes()) : '') || (!e ? hhmm(act?.start_time) : ''),
+  );
   const [payer, setPayer] = useState(e?.paid_by ?? t.me);
   const [split, setSplit] = useState<string[]>(e ? e.shares.map((s) => s.user_id) : memberIds);
   const [linkAct, setLinkAct] = useState<Activity | undefined>(act);
@@ -375,6 +382,7 @@ function ExpenseSheet({ visible, editor }: { visible: boolean; editor: Extract<E
           amount: value,
           category: cat,
           spent_on: day,
+          spent_at: time || null,
           paid_by: payer,
           split,
           activity_id: linkAct?.id ?? null,
@@ -411,7 +419,7 @@ function ExpenseSheet({ visible, editor }: { visible: boolean; editor: Extract<E
   }
 
   const each = split.length ? Math.round(value / split.length) : 0;
-  const heading = e ? 'Sửa khoản chi' : `Thêm khoản chi · ${dayShort(day)}`;
+  const heading = e ? 'Sửa khoản chi' : editor.now ? 'Ghi chi tiêu ngay' : `Thêm khoản chi · ${dayShort(day)}`;
 
   return (
     <Sheet
@@ -487,6 +495,23 @@ function ExpenseSheet({ visible, editor }: { visible: boolean; editor: Extract<E
         </View>
       ) : null}
       <DayPicker value={day} onChange={ro ? () => {} : setDay} />
+      {mode === 'act' ? (
+        <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8 }}>
+          <TimeField label="Lúc mấy giờ?" value={time} onChange={ro ? () => {} : setTime} />
+          {!ro ? (
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => {
+                setTime(fromMin(nowMinutes()));
+                setDay(todayISO());
+              }}
+              style={styles.nowBtn}>
+              <Icon name="clock" size={14} color={colors.accent} strokeWidth={2.4} />
+              <Text style={styles.nowBtnText}>Bây giờ</Text>
+            </Pressable>
+          ) : null}
+        </View>
+      ) : null}
 
       {mode === 'act' ? (
         <>
@@ -735,6 +760,28 @@ function BudgetSheet({ visible }: { visible: boolean }) {
 }
 
 const styles = StyleSheet.create({
+  linkedRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: colors.bg,
+    borderRadius: 12,
+    paddingVertical: 9,
+    paddingHorizontal: 12,
+  },
+  linkedTime: { fontFamily: font.extrabold, fontSize: 12, color: colors.inkSoft },
+  linkedTitle: { flex: 1, fontFamily: font.semibold, fontSize: 13, color: colors.ink },
+  linkedMoney: { fontFamily: font.extrabold, fontSize: 13, color: colors.ink },
+  nowBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    height: 48,
+    paddingHorizontal: 14,
+    borderRadius: radius.sm,
+    backgroundColor: '#EEEBFF',
+  },
+  nowBtnText: { fontFamily: font.bold, fontSize: 13, color: colors.accent },
   footerRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   dayBtn: {
     flexDirection: 'row',

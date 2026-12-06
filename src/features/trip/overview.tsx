@@ -241,31 +241,39 @@ export function OverviewTab() {
             const delta = c.linkedAct - c.linkedEst;
             return (
               <Appear key={c.k} index={6 + i}>
-                <PressCard onPress={() => setOpen(isOpen ? null : c.k)} style={{ gap: 10 }} label={info.name}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-                    <CatBubble cat={c.k} />
-                    <View style={{ flex: 1, minWidth: 0 }}>
-                      <Text style={styles.rowTitle}>{info.name}</Text>
-                      <Text style={styles.rowSub}>
-                        {formatMoney(c.spent)} / {c.plan ? formatMoney(c.plan) : 'chưa đặt'}
-                        {!t.budgetByCategory[c.k] && t.estByCategory[c.k] ? ' (theo lịch)' : ''}
-                      </Text>
-                    </View>
-                    {c.plan ? (
-                      <Text style={{ fontFamily: font.extrabold, fontSize: 14, color: ratioTone(c.r) }}>
-                        {Math.round(c.r * 100)}%
-                      </Text>
-                    ) : (
-                      <View style={styles.noBudget}>
-                        <Text style={styles.noBudgetText}>Ngoài ngân sách</Text>
+                <PressCard style={{ gap: 10 }}>
+                  {/* Only the header toggles: the open part holds its own buttons. */}
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={info.name}
+                    accessibilityState={{ expanded: isOpen }}
+                    onPress={() => setOpen(isOpen ? null : c.k)}
+                    style={({ pressed }) => [{ gap: 10 }, pressed && { opacity: 0.85 }]}>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                      <CatBubble cat={c.k} />
+                      <View style={{ flex: 1, minWidth: 0 }}>
+                        <Text style={styles.rowTitle}>{info.name}</Text>
+                        <Text style={styles.rowSub}>
+                          {formatMoney(c.spent)} / {c.plan ? formatMoney(c.plan) : 'chưa đặt'}
+                          {!t.budgetByCategory[c.k] && t.estByCategory[c.k] ? ' (theo lịch)' : ''}
+                        </Text>
                       </View>
-                    )}
-                  </View>
-                  <Bar
-                    pct={c.plan ? c.r * 100 : 100}
-                    color={c.plan ? ratioBar(c.r, info.color) : '#D6D3E6'}
-                    delay={120 + i * 60}
-                  />
+                      {c.plan ? (
+                        <Text style={{ fontFamily: font.extrabold, fontSize: 14, color: ratioTone(c.r) }}>
+                          {Math.round(c.r * 100)}%
+                        </Text>
+                      ) : (
+                        <View style={styles.noBudget}>
+                          <Text style={styles.noBudgetText}>Ngoài ngân sách</Text>
+                        </View>
+                      )}
+                    </View>
+                    <Bar
+                      pct={c.plan ? c.r * 100 : 100}
+                      color={c.plan ? ratioBar(c.r, info.color) : '#D6D3E6'}
+                      delay={120 + i * 60}
+                    />
+                  </Pressable>
                   {isOpen ? (
                     <Animated.View entering={FadeInDown.duration(260)} style={styles.catOpen}>
                       <View style={{ flexDirection: 'row', gap: 8 }}>

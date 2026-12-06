@@ -174,7 +174,9 @@ function useDayInfo() {
         timed.map((a) => (a.place_id ? t.places.find((p) => p.id === a.place_id)?.name : null)).filter(Boolean),
       ),
     ] as string[];
-    return { acts, timed, untimed: acts.filter((a) => !a.start_time), est, spent, span, estBy, spentBy, places };
+    // The spending log: timed entries in order, then the rest.
+    const log = [...exps].sort((a, b) => (a.spent_at ?? '99').localeCompare(b.spent_at ?? '99'));
+    return { acts, timed, untimed: acts.filter((a) => !a.start_time), est, spent, span, estBy, spentBy, places, log };
   };
 }
 type DayInfo = ReturnType<ReturnType<typeof useDayInfo>>;
@@ -265,7 +267,12 @@ function DayView({ day, setDay, wide }: { day: string; setDay: (d: string) => vo
 
   const nextUp = day === today ? <NextUp timed={d.timed} now={now} /> : null;
   const grid = <HourGrid day={day} timed={d.timed} now={now} />;
-  const mix = <MixCard estBy={d.estBy} spentBy={d.spentBy} />;
+  const mix = (
+    <>
+      <JournalCard day={day} log={d.log} />
+      <MixCard estBy={d.estBy} spentBy={d.spentBy} />
+    </>
+  );
   const untimed = d.untimed.length ? <UntimedCard list={d.untimed} /> : null;
 
   return (
@@ -566,6 +573,62 @@ function UntimedCard({ list }: { list: Activity[] }) {
   );
 }
 
+/** Everything spent that day, by time: planned costs and the snack bought on the way. */
+function JournalCard({ day, log }: { day: string; log: DayInfo['log'] }) {
+  const t = useTrip();
+  const total = log.reduce((s, e) => s + e.amount, 0);
+  return (
+    <View style={styles.card}>
+      <View style={styles.cardHead}>
+        <View style={{ flex: 1, minWidth: 0 }}>
+          <Text style={styles.cardTitle}>Nhật kí chi tiêu</Text>
+          <Text style={styles.cardHint}>
+            {log.length ? `${log.length} khoản · ${formatMoney(total)}` : 'Chưa ghi khoản nào trong ngày'}
+          </Text>
+        </View>
+        {t.canEdit ? (
+          <Pressable
+            accessibilityRole="button"
+            onPress={() =>
+              day === todayISO() ? t.openEditor({ kind: 'expense', now: true }) : t.openEditor({ kind: 'expense', day })
+            }
+            style={({ pressed }) => [styles.addBtn, { backgroundColor: palette.coral }, pressed && { opacity: 0.85 }]}>
+            <Icon name="plus" size={15} color="#fff" strokeWidth={2.8} />
+            <Text style={styles.addBtnText}>Ghi</Text>
+          </Pressable>
+        ) : null}
+      </View>
+      {log.map((e, i) => {
+        const act = e.activity_id ? t.activities.find((a) => a.id === e.activity_id) : undefined;
+        return (
+          <Pressable
+            key={e.id}
+            accessibilityRole="button"
+            onPress={() => t.openEditor({ kind: 'expense', expense: e })}
+            style={({ pressed, hovered }) => [styles.logRow, (pressed || hovered) && { backgroundColor: colors.bg }]}>
+            <View style={{ alignItems: 'center', width: 42 }}>
+              <Text style={styles.logTime}>{hhmm(e.spent_at) || '--:--'}</Text>
+              {i < log.length - 1 ? <View style={styles.logRail} /> : null}
+            </View>
+            <View style={[styles.catChip, { backgroundColor: vivid(e.category) }]}>
+              <Icon name={CATEGORIES[e.category].icon} size={12} color="#fff" />
+            </View>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={styles.logTitle} numberOfLines={1}>
+                {e.title}
+              </Text>
+              <Text style={styles.logSub} numberOfLines={1}>
+                {act ? `Theo kế hoạch: ${act.title}` : 'Ngoài kế hoạch'} · {t.memberName(e.paid_by)} trả
+              </Text>
+            </View>
+            <Text style={[styles.logMoney, !act && { color: palette.coralDark }]}>{formatMoneyShort(e.amount)}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
 function MixCard({
   estBy,
   spentBy,
@@ -789,6 +852,29 @@ function HourGrid({ day, timed, now }: { day: string; timed: Activity[]; now: nu
               })
             : null}
 
+          {/* Unplanned spending logged with a time: coins on the right edge. */}
+          {width > 0
+            ? t.expenses
+                .filter((e) => e.spent_on === day && e.spent_at && !e.activity_id)
+                .map((e) => {
+                  const m = toMin(e.spent_at)!;
+                  if (m < h0 * 60 || m > h1 * 60) return null;
+                  return (
+                    <Pressable
+                      key={`x${e.id}`}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${hhmm(e.spent_at)} ${e.title} ${formatMoneyShort(e.amount)}`}
+                      onPress={() => t.openEditor({ kind: 'expense', expense: e })}
+                      style={[styles.coin, { top: ((m - h0 * 60) * PX) / 60 - 11 }]}>
+                      <Icon name="wallet" size={11} color="#fff" strokeWidth={2.6} />
+                      <Text style={styles.coinText} numberOfLines={1}>
+                        {formatMoneyShort(e.amount)}
+                      </Text>
+                    </Pressable>
+                  );
+                })
+            : null}
+
           {showNow ? (
             <View pointerEvents="none" style={[styles.nowLine, { top: ((now - h0 * 60) * PX) / 60 }]}>
               <Animated.View entering={ZoomIn} style={styles.nowDot} />
@@ -1003,11 +1089,19 @@ function WeekGrid({ days, infos, open }: { days: string[]; infos: DayInfo[]; ope
     let drag: Sel | null = null;
     let touch = false;
     let y0 = 0;
+    // Pressing on an activity: a click opens it, a drag starts a new range on top of it,
+    // so one time slot can hold several activities.
+    let pending: { col: number; slot: number; y: number } | null = null;
+    let swallowClick = false;
     const onDown = (e: PointerEvent) => {
-      if (e.button !== 0 || (e.target as HTMLElement).closest('[role="button"]')) return;
+      if (e.button !== 0) return;
       const p = at(e);
       if (!p) return;
       touch = e.pointerType !== 'mouse';
+      if ((e.target as HTMLElement).closest('[role="button"]')) {
+        if (!touch) pending = { col: p.col, slot: p.slot, y: e.clientY };
+        return;
+      }
       y0 = e.clientY;
       drag = { col: p.col, a: p.slot, b: p.slot };
       if (!touch) {
@@ -1017,6 +1111,14 @@ function WeekGrid({ days, infos, open }: { days: string[]; infos: DayInfo[]; ope
       }
     };
     const onMove = (e: PointerEvent) => {
+      if (pending) {
+        if (Math.abs(e.clientY - pending.y) < 6) return;
+        drag = { col: pending.col, a: pending.slot, b: pending.slot };
+        pending = null;
+        swallowClick = true;
+        window.getSelection?.()?.removeAllRanges();
+        setHover(null);
+      }
       if (!drag) {
         if (e.pointerType !== 'mouse') return;
         const p = (e.target as HTMLElement).closest?.('[role="button"]') ? null : at(e);
@@ -1027,13 +1129,19 @@ function WeekGrid({ days, infos, open }: { days: string[]; infos: DayInfo[]; ope
         if (Math.abs(e.clientY - y0) > 8) drag = null; // it's a scroll
         return;
       }
+      e.preventDefault();
       const p = at(e, true)!;
-      if (p.slot !== drag.b) {
+      if (p.slot !== drag.b || !sel0) {
         drag = { ...drag, b: p.slot };
+        sel0 = true;
         setSel(drag);
       }
     };
+    let sel0 = false;
     const onUp = () => {
+      pending = null;
+      sel0 = false;
+      if (swallowClick) setTimeout(() => (swallowClick = false), 0);
       if (!drag) return;
       const s = touch ? { ...drag, b: Math.min(slots - 1, drag.a + 1) } : drag;
       drag = null;
@@ -1041,14 +1149,23 @@ function WeekGrid({ days, infos, open }: { days: string[]; infos: DayInfo[]; ope
     };
     const onCancel = () => {
       drag = null;
+      pending = null;
       setSel(null);
     };
+    const onClick = (e: MouseEvent) => {
+      if (!swallowClick) return;
+      swallowClick = false;
+      e.stopPropagation();
+      e.preventDefault();
+    };
+    el.addEventListener('click', onClick, true);
     el.addEventListener('pointerdown', onDown);
     window.addEventListener('pointermove', onMove);
     window.addEventListener('pointerup', onUp);
     window.addEventListener('pointercancel', onCancel);
     return () => {
       el.removeEventListener('pointerdown', onDown);
+      el.removeEventListener('click', onClick, true);
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onUp);
       window.removeEventListener('pointercancel', onCancel);
@@ -1235,7 +1352,8 @@ function WeekGrid({ days, infos, open }: { days: string[]; infos: DayInfo[]; ope
                 const st = toMin(a.start_time)!;
                 const en = Math.max(toMin(a.end_time) ?? st + 60, st + 30);
                 const ln = L[a.id];
-                const w = colW / ln.n;
+                // Keep a free strip on the right of each day to drag a new range in.
+                const w = (colW - 14) / ln.n;
                 const c = CATEGORIES[a.category];
                 const done = t.actualByActivity.has(a.id);
                 const h = Math.max(SPX - 2, ((en - st) / 30) * SPX - 2);
@@ -1274,6 +1392,27 @@ function WeekGrid({ days, infos, open }: { days: string[]; infos: DayInfo[]; ope
                 );
               });
             })
+          : null}
+
+        {/* unplanned spending: dots in each day's free strip */}
+        {colW > 0
+          ? days.flatMap((d, i) =>
+              infos[i].log
+                .filter((e) => e.spent_at && !e.activity_id)
+                .map((e) => {
+                  const m = toMin(e.spent_at)!;
+                  if (m < h0 * 60 || m > h1 * 60) return null;
+                  return (
+                    <Pressable
+                      key={`x${e.id}`}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Chi tiêu ${hhmm(e.spent_at)} ${e.title} ${formatMoneyShort(e.amount)}`}
+                      onPress={() => t.openEditor({ kind: 'expense', expense: e })}
+                      style={[styles.wkCoin, { left: WGUT + (i + 1) * colW - 13, top: ((m - h0 * 60) / 30) * SPX - 6 }]}
+                    />
+                  );
+                }),
+            )
           : null}
 
         {/* selection */}
@@ -1584,6 +1723,38 @@ function MonthView({ selected, open, wide }: { selected: string; open: (d: strin
 /* ------------------------------------------------------------------ styles */
 
 const styles = StyleSheet.create({
+  coin: {
+    position: 'absolute',
+    right: 4,
+    height: 22,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: 7,
+    borderRadius: 11,
+    backgroundColor: palette.coral,
+    borderWidth: 2,
+    borderColor: '#fff',
+    zIndex: 4,
+    boxShadow: '0 3px 8px rgba(255,107,74,0.35)',
+  },
+  coinText: { fontFamily: font.extrabold, fontSize: 10, color: '#fff' },
+  wkCoin: {
+    position: 'absolute',
+    width: 11,
+    height: 11,
+    borderRadius: 6,
+    backgroundColor: palette.coral,
+    borderWidth: 2,
+    borderColor: '#fff',
+    zIndex: 4,
+  },
+  logRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 6, borderRadius: 12 },
+  logTime: { fontFamily: font.extrabold, fontSize: 12, color: colors.inkSoft },
+  logRail: { position: 'absolute', top: 20, bottom: -18, width: 2, backgroundColor: '#ECEAF5' },
+  logTitle: { fontFamily: font.bold, fontSize: 13, color: colors.ink },
+  logSub: { fontFamily: font.medium, fontSize: 11, color: colors.muted },
+  logMoney: { fontFamily: font.extrabold, fontSize: 13, color: colors.ink },
   wkHead: { flex: 1, minWidth: 0, alignItems: 'center', gap: 3, paddingVertical: 6, borderRadius: 14 },
   wkHeadOn: { backgroundColor: palette.purpleLight },
   wkDow: { fontFamily: font.bold, fontSize: 11, color: colors.muted },

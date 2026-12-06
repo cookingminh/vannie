@@ -103,12 +103,19 @@ export function JourneyView({ onOpenDay }: { onOpenDay: (d: string) => void }) {
   };
 
   return (
-    <Animated.View entering={FadeIn.duration(250)} style={{ gap: 16 }} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
+    <Animated.View
+      entering={FadeIn.duration(250)}
+      style={{ gap: 16 }}
+      onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
       <RouteStrip days={t.days} today={today} onPick={jump} />
 
       <View style={styles.statsRow}>
         <Stat icon="calendar" value={`${t.days.length} ngày`} label={`${t.activities.length} hoạt động`} />
-        <Stat icon="mapPin" value={`${stops} điểm`} label={km ? `khoảng ${formatDistance(km)} đường đi` : 'chưa có địa điểm'} />
+        <Stat
+          icon="mapPin"
+          value={`${stops} điểm`}
+          label={km ? `khoảng ${formatDistance(km)} đường đi` : 'chưa có địa điểm'}
+        />
         <Stat
           icon="wallet"
           value={formatMoneyShort(t.spentTotal)}
@@ -196,7 +203,17 @@ function RouteStrip({ days, today, onPick }: { days: string[]; today: string; on
   );
 }
 
-function Stat({ icon, value, label, tone }: { icon: 'calendar' | 'mapPin' | 'wallet'; value: string; label: string; tone?: string }) {
+function Stat({
+  icon,
+  value,
+  label,
+  tone,
+}: {
+  icon: 'calendar' | 'mapPin' | 'wallet';
+  value: string;
+  label: string;
+  tone?: string;
+}) {
   return (
     <View style={styles.stat}>
       <View style={styles.statIcon}>
@@ -252,10 +269,16 @@ function DayChapter({
   const isToday = day === today;
   const past = day < today;
   const date = parseISODate(day);
-  const span = timed.length ? `${hhmm(timed[0].start_time)} – ${hhmm(timed[timed.length - 1].end_time ?? timed[timed.length - 1].start_time)}` : null;
-  const endsAtStay = !!timed.length && (timed[timed.length - 1].category === 'stay' || (!!stay && timed[timed.length - 1].place_id === stay.id));
+  const span = timed.length
+    ? `${hhmm(timed[0].start_time)} – ${hhmm(timed[timed.length - 1].end_time ?? timed[timed.length - 1].start_time)}`
+    : null;
+  const endsAtStay =
+    !!timed.length &&
+    (timed[timed.length - 1].category === 'stay' || (!!stay && timed[timed.length - 1].place_id === stay.id));
   const night = !!stay && !last && !!timed.length && !endsAtStay;
-  const highlights = [...new Set(timed.map((a) => (a.place_id ? placeById.get(a.place_id)?.name : null)).filter(Boolean))].slice(0, 3) as string[];
+  const highlights = [
+    ...new Set(timed.map((a) => (a.place_id ? placeById.get(a.place_id)?.name : null)).filter(Boolean)),
+  ].slice(0, 3) as string[];
 
   const side = wide && open;
   const summary = (
@@ -362,10 +385,7 @@ function DayChapter({
               <Icon name="moon" size={13} color="#fff" />
             </View>
           </View>
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => t.showPlace(stay.id)}
-            style={styles.nightCard}>
+          <Pressable accessibilityRole="button" onPress={() => t.showPlace(stay.id)} style={styles.nightCard}>
             <Text style={styles.nightText} numberOfLines={1}>
               Nghỉ đêm ở <Text style={{ fontFamily: font.bold, color: colors.ink }}>{stay.name}</Text>
             </Text>
@@ -451,9 +471,19 @@ function Stop({
   const over = actual != null && a.est_cost > 0 && actual > a.est_cost;
   const money =
     actual != null
-      ? { text: `Đã chi ${formatMoneyShort(actual)}`, bg: '#fff', bd: over ? palette.coral : `${c.color}44`, fg: over ? palette.coralDark : c.color }
+      ? {
+          text: `Đã chi ${formatMoneyShort(actual)}`,
+          bg: '#fff',
+          bd: over ? palette.coral : `${c.color}44`,
+          fg: over ? palette.coralDark : c.color,
+        }
       : a.est_cost
-        ? { text: `Dự kiến ${formatMoneyShort(a.est_cost)}`, bg: palette.sunLight, bd: palette.sunLight, fg: palette.sunDark }
+        ? {
+            text: `Dự kiến ${formatMoneyShort(a.est_cost)}`,
+            bg: palette.sunLight,
+            bd: palette.sunLight,
+            fg: palette.sunDark,
+          }
         : { text: 'Miễn phí', bg: palette.mintLight, bd: palette.mintLight, fg: palette.mintDark };
   const done = status === 'past';
   const now = status === 'now';
@@ -461,11 +491,15 @@ function Stop({
   return (
     <Animated.View entering={FadeInDown.delay(Math.min(index, 8) * 45).duration(360)} style={styles.row}>
       <View style={styles.timeCol}>
-        <Text style={[styles.timeStart, now && { color: palette.coralDark }, done && { color: colors.muted }]}>{hhmm(a.start_time)}</Text>
+        <Text style={[styles.timeStart, now && { color: palette.coralDark }, done && { color: colors.muted }]}>
+          {hhmm(a.start_time)}
+        </Text>
         {dur ? <Text style={styles.timeDur}>{minutesLabel(dur)}</Text> : null}
       </View>
       <View style={styles.railCol}>
-        {!first ? <View style={[styles.railLine, { top: 0, height: 14 }, done || now ? styles.railPast : null]} /> : null}
+        {!first ? (
+          <View style={[styles.railLine, { top: 0, height: 14 }, done || now ? styles.railPast : null]} />
+        ) : null}
         {!last ? <View style={[styles.railLine, { top: 14, bottom: 0 }, done ? styles.railPast : null]} /> : null}
         {now ? <Pulse /> : null}
         <View
@@ -474,7 +508,11 @@ function Stop({
             { backgroundColor: done || now ? c.color : '#fff', borderColor: c.color },
             now && { borderColor: palette.coral, borderWidth: 3 },
           ]}>
-          {done ? <Icon name="check" size={13} color="#fff" strokeWidth={3} /> : <Icon name={c.icon} size={13} color={now ? '#fff' : c.color} />}
+          {done ? (
+            <Icon name="check" size={13} color="#fff" strokeWidth={3} />
+          ) : (
+            <Icon name={c.icon} size={13} color={now ? '#fff' : c.color} />
+          )}
         </View>
       </View>
       <Pressable
@@ -498,7 +536,8 @@ function Stop({
             {a.title}
           </Text>
           {place ? (
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', maxWidth: '100%' }}>
+            <View
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start', maxWidth: '100%' }}>
               <Icon name="mapPin" size={12} color={colors.accent} />
               {/* A Text link, not a nested button: the card itself is already pressable. */}
               <Text
@@ -549,10 +588,16 @@ function Leg({
   const tr = dist != null ? travel(dist) : null;
   const tight = tr && gap >= 0 && gap < tr.min;
   const parts: string[] = [];
-  if (tr && dist != null) parts.push(`${formatDistance(dist)} · ${tr.walk ? 'đi bộ' : 'đi xe'} ${minutesLabel(tr.min)}`);
+  if (tr && dist != null)
+    parts.push(`${formatDistance(dist)} · ${tr.walk ? 'đi bộ' : 'đi xe'} ${minutesLabel(tr.min)}`);
   if (gap >= 30) parts.push(`rảnh ${minutesLabel(gap - (tr?.min ?? 0) > 0 ? gap - (tr?.min ?? 0) : gap)}`);
   if (gap < 0) parts.push('trùng giờ');
-  if (!parts.length) return <View style={styles.legSpacer}><View style={[styles.railLine, styles.legRail, past && styles.railPast]} /></View>;
+  if (!parts.length)
+    return (
+      <View style={styles.legSpacer}>
+        <View style={[styles.railLine, styles.legRail, past && styles.railPast]} />
+      </View>
+    );
   return (
     <View style={styles.legRow}>
       <View style={styles.timeCol} />
@@ -602,7 +647,13 @@ const styles = StyleSheet.create({
     backgroundColor: palette.sun,
     opacity: 0.28,
   },
-  stripEyebrow: { fontFamily: font.bold, fontSize: 11, letterSpacing: 0.8, textTransform: 'uppercase', color: '#E4DEFF' },
+  stripEyebrow: {
+    fontFamily: font.bold,
+    fontSize: 11,
+    letterSpacing: 0.8,
+    textTransform: 'uppercase',
+    color: '#E4DEFF',
+  },
   stripTitle: { fontFamily: font.extrabold, fontSize: 18, color: '#fff' },
   track: { position: 'relative', paddingHorizontal: 4 },
   trackLine: {
@@ -730,7 +781,13 @@ const styles = StyleSheet.create({
   photo: { width: 56, height: 56, borderRadius: 12, backgroundColor: colors.bg },
   nowTag: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   nowDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: palette.coral },
-  nowTagText: { fontFamily: font.extrabold, fontSize: 10, color: palette.coralDark, letterSpacing: 0.5, textTransform: 'uppercase' },
+  nowTagText: {
+    fontFamily: font.extrabold,
+    fontSize: 10,
+    color: palette.coralDark,
+    letterSpacing: 0.5,
+    textTransform: 'uppercase',
+  },
   leg: {
     alignSelf: 'center',
     marginLeft: 8,

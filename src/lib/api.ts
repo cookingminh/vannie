@@ -232,6 +232,7 @@ export type ExpenseInput = {
   amount: number;
   category: Category;
   spent_on: string;
+  spent_at?: string | null;
   paid_by: string;
   split: string[];
   activity_id: string | null;
@@ -250,6 +251,7 @@ export async function saveExpense(tripId: string, id: string | null, input: Expe
     p_split: input.split,
     p_activity_id: input.activity_id,
     p_note: input.note,
+    p_spent_at: input.spent_at || null,
   });
   if (error) throw error;
   return data as string;

@@ -8,6 +8,7 @@ import { Icon, type IconName } from '@/components/icon';
 import { Logo, motifFor, TripMotif } from '@/components/brand';
 import { TopBar } from '@/components/top-bar';
 import { AvatarStack, Button, ErrorState, IconButton, Skeleton } from '@/components/ui';
+import { AddMenu } from '@/features/trip/add-menu';
 import { CalendarTab } from '@/features/trip/calendar';
 import { Editors } from '@/features/trip/editors';
 import { MapTab } from '@/features/trip/map-tab';
@@ -169,6 +170,7 @@ function BottomNav() {
   const insets = useSafeAreaInsets();
   const left = TABS.slice(0, 2);
   const right = TABS.slice(2, 4);
+  const [menu, setMenu] = useState(false);
   const item = (x: (typeof TABS)[number]) => {
     const on = t.tab === x.key;
     return (
@@ -193,14 +195,15 @@ function BottomNav() {
         <View style={{ flex: 1, alignItems: 'center' }}>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Thêm khoản chi"
-            onPress={() => t.openEditor({ kind: 'expense' })}
+            accessibilityLabel="Thêm: ghi chi tiêu, lên kế hoạch"
+            onPress={() => setMenu(true)}
             style={({ pressed }) => [styles.fab, pressed && { transform: [{ rotate: '-6deg' }, { scale: 0.94 }] }]}>
             <Icon name="plus" size={28} color={colors.ink} strokeWidth={2.8} />
           </Pressable>
         </View>
       ) : null}
       {right.map(item)}
+      <AddMenu open={menu} onClose={() => setMenu(false)} anchor={{ bottom: 64 + insets.bottom + 16 }} />
     </View>
   );
 }
@@ -221,6 +224,7 @@ function TopNav() {
   const roomy = width >= 1180;
   const people = t.members.map((m) => ({ id: m.user_id, name: m.profile?.display_name ?? '?' }));
   const active = t.tab === 'map' ? 'calendar' : t.tab;
+  const [menu, setMenu] = useState(false);
   return (
     <View style={[styles.top, { paddingTop: insets.top }]}>
       <View style={styles.topLeft}>
@@ -277,15 +281,7 @@ function TopNav() {
         <Pressable accessibilityRole="button" accessibilityLabel="Nhóm" onPress={() => t.setTab('members')}>
           <AvatarStack people={people} size={30} ring="#fff" max={4} />
         </Pressable>
-        {t.canEdit ? (
-          <Button
-            title="Khoản chi"
-            icon="plus"
-            kind="coral"
-            size="sm"
-            onPress={() => t.openEditor({ kind: 'expense' })}
-          />
-        ) : null}
+        {t.canEdit ? <Button title="Thêm" icon="plus" kind="coral" size="sm" onPress={() => setMenu(true)} /> : null}
         {t.canEdit ? (
           <IconButton
             icon="settings"
@@ -296,6 +292,7 @@ function TopNav() {
           />
         ) : null}
       </View>
+      <AddMenu open={menu} onClose={() => setMenu(false)} anchor={{ top: insets.top + 64, right: 66 }} />
     </View>
   );
 }

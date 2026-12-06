@@ -57,6 +57,78 @@ function previewHtml(p: MapPreview, selected: boolean) {
     <div style="width:${size}px;height:${size}px;border-radius:50%;background:${selected ? c : '#fff'};border:2.5px solid ${c};box-sizing:border-box;display:flex;align-items:center;justify-content:center;color:${selected ? '#fff' : c};font:800 12px system-ui;box-shadow:0 3px 8px rgba(28,24,56,.22);transition:all .2s">${p.n}</div>${label}</div>`;
 }
 
+/*
+ * Base map. The standard OpenStreetMap tiles draw another country's claims
+ * (labels and boundaries) over Hoàng Sa and Trường Sa. So:
+ * - Esri's street map is the base everywhere: it has no such claims.
+ * - OSM (Vietnamese street names, better local detail) is laid on top only
+ *   from zoom 8 and only outside the South China Sea.
+ * - Our own labels name both archipelagos as Vietnam's.
+ */
+const OSM_URL = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+const ESRI_URL = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}';
+/** Everything but a box over the South China Sea (about 4°N–19.5°N, 109.8°E–118.5°E). */
+const OSM_AREAS: [[number, number], [number, number]][] = [
+  [
+    [-85, -180],
+    [85, 109.8],
+  ],
+  [
+    [19.5, -180],
+    [85, 180],
+  ],
+  [
+    [-85, 118.5],
+    [85, 180],
+  ],
+  [
+    [-85, -180],
+    [4, 180],
+  ],
+];
+const VN_ISLANDS: { name: string; at: [number, number] }[] = [
+  { name: 'Quần đảo Hoàng Sa (Việt Nam)', at: [16.45, 112.1] },
+  { name: 'Quần đảo Trường Sa (Việt Nam)', at: [9.9, 114.3] },
+];
+
+function addBaseLayers(map: L.Map) {
+  L.tileLayer(ESRI_URL, {
+    maxZoom: 19,
+    maxNativeZoom: 18,
+    className: 'vannie-tiles',
+    attribution: 'Tiles © Esri',
+  }).addTo(map);
+  OSM_AREAS.forEach((bounds, i) =>
+    L.tileLayer(OSM_URL, {
+      minZoom: 8,
+      maxZoom: 19,
+      bounds,
+      className: 'vannie-tiles',
+      attribution: i === 0 ? '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' : undefined,
+    }).addTo(map),
+  );
+  const labels = L.layerGroup(
+    VN_ISLANDS.map((x) =>
+      L.marker(x.at, {
+        interactive: false,
+        keyboard: false,
+        icon: L.divIcon({
+          className: '',
+          iconSize: [0, 0],
+          html: `<span class="vannie-island">${escapeHtml(x.name)}</span>`,
+        }),
+      }),
+    ),
+  );
+  const sync = () => {
+    const z = map.getZoom();
+    if (z >= 4 && z <= 12) labels.addTo(map);
+    else labels.remove();
+  };
+  map.on('zoomend', sync);
+  sync();
+}
+
 const STYLE_ID = 'vannie-map-style';
 function ensureStyles() {
   if (document.getElementById(STYLE_ID)) return;
@@ -67,8 +139,11 @@ function ensureStyles() {
   @keyframes vpop { from { transform: scale(.3); opacity: 0 } to { transform: scale(1); opacity: 1 } }
   @keyframes vpulse { 0% { box-shadow: 0 0 0 0 rgba(232,73,47,.45) } 70% { box-shadow: 0 0 0 14px rgba(232,73,47,0) } 100% { box-shadow: 0 0 0 0 rgba(232,73,47,0) } }
   .vannie-map .leaflet-div-icon { background: none; border: 0; }
+  .vannie-map .vannie-island { position: absolute; transform: translate(-50%, -50%); white-space: nowrap; font: 700 12px system-ui; color: #0B63B0; text-shadow: 0 0 3px #fff, 0 0 3px #fff, 0 0 3px #fff; pointer-events: none; }
   .vannie-map .vannie-tiles { filter: saturate(0.7) brightness(1.04) contrast(0.95); }
   .vannie-map .leaflet-bottom.leaflet-right { margin-bottom: 84px; }
+  .vannie-map.compact .leaflet-bottom.leaflet-right { margin-bottom: 0; }
+  .vannie-map.compact .leaflet-control-zoom { display: none; }
   .vannie-map.pinmode, .vannie-map.pinmode .leaflet-interactive { cursor: crosshair !important; }
   .vannie-map .leaflet-control-attribution { font-size: 10px; border-radius: 8px 0 0 0; }
   .vannie-map .leaflet-control-zoom { border: 0 !important; box-shadow: 0 6px 20px rgba(28,24,56,.15) !important; border-radius: 12px !important; overflow: hidden; }
@@ -92,6 +167,7 @@ export function TripMap({
   onPreview,
   onViewChange,
   highlight,
+  compact,
 }: TripMapProps) {
   const hostRef = useRef<HTMLElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
@@ -112,11 +188,7 @@ export function TripMap({
     el.classList.add('vannie-map');
     const map = L.map(el, { zoomControl: false, attributionControl: true }).setView([16, 106.5], 5);
     L.control.zoom({ position: 'bottomright' }).addTo(map);
-    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19,
-      className: 'vannie-tiles',
-      attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
-    }).addTo(map);
+    addBaseLayers(map);
     map.on('click', (e: L.LeafletMouseEvent) => {
       if (cb.current.pinMode) cb.current.onPick(e.latlng.lat, e.latlng.lng);
       else cb.current.onSelect(null);
@@ -142,6 +214,10 @@ export function TripMap({
     const el = hostRef.current;
     el?.classList.toggle('pinmode', pinMode);
   }, [pinMode]);
+
+  useEffect(() => {
+    hostRef.current?.classList.toggle('compact', !!compact);
+  }, [compact]);
 
   // Draw pins.
   useEffect(() => {

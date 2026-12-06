@@ -104,6 +104,8 @@ export type Expense = {
   amount: number;
   category: Category;
   spent_on: string;
+  /** 'HH:MM:SS' when the time was logged. */
+  spent_at: string | null;
   paid_by: string;
   activity_id: string | null;
   note: string | null;

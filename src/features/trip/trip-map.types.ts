@@ -26,6 +26,8 @@ export type TripMapProps = {
    * holds the night's stay. Null shows every pin as usual.
    */
   highlight?: MapHighlight | null;
+  /** A small embedded map (e.g. inside a form): tighter controls. */
+  compact?: boolean;
 };
 
 export type MapHighlight = { key: string; route: string[]; ids: string[] };

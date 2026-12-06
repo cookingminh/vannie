@@ -386,7 +386,9 @@ export function Segmented<V extends string>({
             onPress={() => onChange(o.value)}
             style={[styles.segmentItem, on && styles.segmentOn]}>
             {o.icon ? <Icon name={o.icon} size={15} color={on ? colors.ink : colors.muted} /> : null}
-            <Text numberOfLines={1} style={{ fontFamily: font.bold, fontSize: 13, color: on ? colors.ink : colors.muted }}>
+            <Text
+              numberOfLines={1}
+              style={{ fontFamily: font.bold, fontSize: 13, color: on ? colors.ink : colors.muted }}>
               {o.label}
             </Text>
           </Pressable>
