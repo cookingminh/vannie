@@ -11,6 +11,7 @@ import { Button, EmptyState } from '@/components/ui';
 import { CATEGORIES, CATEGORY_ORDER, CATEGORY_VIVID } from '@/lib/categories';
 import { addDays, dayLabel, dayShort, dow, fromMin, hhmm, monthLabel, nowMinutes, toMin, todayISO } from '@/lib/dates';
 import { formatMoney, formatMoneyShort, parseISODate, toISODate } from '@/lib/format';
+import { usePref } from '@/lib/prefs';
 import { colors, font, palette, shadow } from '@/lib/theme';
 import type { Activity, Category } from '@/lib/types';
 
@@ -39,10 +40,16 @@ const STICKY = (Platform.OS === 'web' ? { position: 'sticky', top: 16 } : {}) as
 
 export function CalendarTab() {
   const t = useTrip();
-  const [mode, setMode] = useState<Mode>('journey');
+  const [mode, setMode] = usePref<Mode>('calendarMode', 'journey');
   const [day, setDay] = useState<string | null>(t.calendarDay);
   const [width, setWidth] = useState(0);
   const wide = width >= 700;
+  // Coming back to the remembered Day view: the map follows that day again.
+  const inDay = mode === 'day';
+  useEffect(() => {
+    if (inDay && day) t.setFocusDay(day);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inDay]);
 
   if (t.days.length === 0 || !day) {
     return (
@@ -408,8 +415,8 @@ function DayHero({
         </View>
       </View>
       <View style={{ flexDirection: 'row', gap: 8 }}>
-        <HeroStat label="Đi · về" value={info.span ?? '—'} grow={1.7} />
-        <HeroStat label="Hoạt động" value={String(info.acts.length)} />
+        <HeroStat label="Đi · về" value={info.span ?? '—'} grow={wide ? 1.7 : 2.2} small={!wide} />
+        {wide ? <HeroStat label="Hoạt động" value={String(info.acts.length)} /> : null}
         <HeroStat label="Đã chi" value={formatMoneyShort(info.spent)} />
       </View>
       <View style={{ gap: 8 }}>
@@ -451,13 +458,13 @@ function HeroArrow({ icon, label, onPress }: { icon: IconName; label: string; on
   );
 }
 
-function HeroStat({ label, value, grow }: { label: string; value: string; grow?: number }) {
+function HeroStat({ label, value, grow, small }: { label: string; value: string; grow?: number; small?: boolean }) {
   return (
     <View style={[styles.heroStat, grow ? { flex: grow } : null]}>
       <Text style={styles.heroStatLabel} numberOfLines={1}>
         {label}
       </Text>
-      <Text style={styles.heroStatValue} numberOfLines={1}>
+      <Text style={[styles.heroStatValue, small && { fontSize: 16, letterSpacing: -0.3 }]} numberOfLines={1}>
         {value}
       </Text>
     </View>
@@ -466,15 +473,46 @@ function HeroStat({ label, value, grow }: { label: string; value: string; grow?:
 
 function NextUp({ timed, now }: { timed: Activity[]; now: number }) {
   const t = useTrip();
-  const live = timed.find((a) => {
-    const s = toMin(a.start_time)!;
-    const e = toMin(a.end_time) ?? s + 60;
-    return now >= s && now < e;
-  });
+  const endOf = (a: Activity) => toMin(a.end_time) ?? toMin(a.start_time)! + 60;
+  const live = timed.find((a) => now >= toMin(a.start_time)! && now < endOf(a));
   const next = timed.find((a) => toMin(a.start_time)! > now);
   const a = live ?? next;
+  // Done for the day, or nothing on right now: point at plans that ended without any spending logged.
+  const unlogged = timed.filter(
+    (x) => endOf(x) <= now && x.est_cost > 0 && !t.expenses.some((e) => e.activity_id === x.id),
+  );
   if (!a) {
     if (!timed.length) return null;
+    if (unlogged.length) {
+      const first = unlogged[0];
+      return (
+        <Pressable
+          accessibilityRole="button"
+          onPress={() => t.openEditor({ kind: 'expense', activity: first })}
+          style={({ hovered, pressed }) => [
+            styles.nextCard,
+            { backgroundColor: palette.sunLight },
+            hovered && { transform: [{ translateY: -1 }] },
+            pressed && { transform: [{ scale: 0.99 }] },
+          ]}>
+          <View style={[styles.nextIcon, { backgroundColor: palette.sun }]}>
+            <Icon name="wallet" size={18} color={palette.sunDark} />
+          </View>
+          <View style={{ flex: 1, minWidth: 0, gap: 1 }}>
+            <Text style={[styles.nextEyebrow, { color: palette.sunDark }]}>Xong lịch · tổng kết ngày</Text>
+            <Text style={styles.nextTitle} numberOfLines={1}>
+              Còn {unlogged.length} mục chưa ghi tiền
+            </Text>
+            <Text style={styles.nextSub} numberOfLines={1}>
+              {unlogged.map((x) => x.title).join(', ')}
+            </Text>
+          </View>
+          <View style={[styles.nextGo, { backgroundColor: palette.sunDark }]}>
+            <Text style={styles.nextGoText}>Ghi</Text>
+          </View>
+        </Pressable>
+      );
+    }
     return (
       <View style={[styles.nextCard, { backgroundColor: palette.mintLight }]}>
         <View style={[styles.nextIcon, { backgroundColor: palette.mint }]}>
@@ -482,7 +520,7 @@ function NextUp({ timed, now }: { timed: Activity[]; now: number }) {
         </View>
         <View style={{ flex: 1 }}>
           <Text style={[styles.nextEyebrow, { color: palette.mintDark }]}>Xong lịch hôm nay</Text>
-          <Text style={styles.nextTitle}>Nghỉ ngơi thôi, mai đi tiếp!</Text>
+          <Text style={styles.nextTitle}>Đã ghi đủ, nghỉ ngơi thôi!</Text>
         </View>
       </View>
     );
@@ -514,6 +552,16 @@ function NextUp({ timed, now }: { timed: Activity[]; now: number }) {
           </Text>
         </View>
       </Pressable>
+      {live && t.canEdit ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Ghi chi tiêu cho ${a.title}`}
+          onPress={() => t.openEditor({ kind: 'expense', activity: a, time: fromMin(now) })}
+          style={({ pressed }) => [styles.nextGo, { backgroundColor: '#fff' }, pressed && { opacity: 0.8 }]}>
+          <Icon name="plus" size={13} color={palette.coralDark} strokeWidth={2.8} />
+          <Text style={[styles.nextGoText, { color: palette.coralDark }]}>Ghi tiền</Text>
+        </Pressable>
+      ) : null}
       {place ? (
         <Pressable
           accessibilityRole="button"
@@ -1445,6 +1493,15 @@ function MonthView({ selected, open, wide }: { selected: string; open: (d: strin
 /* ------------------------------------------------------------------ styles */
 
 const styles = StyleSheet.create({
+  nextGo: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    height: 34,
+    paddingHorizontal: 12,
+    borderRadius: 99,
+  },
+  nextGoText: { fontFamily: font.extrabold, fontSize: 13, color: '#fff' },
   coin: {
     position: 'absolute',
     right: 4,

@@ -20,7 +20,8 @@ import {
 import { CATEGORIES, CATEGORY_ORDER } from '@/lib/categories';
 import { dayShort, dow, fromMin, hhmm, nowMinutes, toMin, todayISO } from '@/lib/dates';
 import { formatMoney, formatMoneyShort, friendlyError, parseISODate, parseMoney } from '@/lib/format';
-import { colors, font, radius } from '@/lib/theme';
+import { looksOff } from '@/lib/money';
+import { colors, font, palette, radius } from '@/lib/theme';
 import type { Activity, Category, Expense, Place, PlaceKind } from '@/lib/types';
 
 import { CatChip, PersonChip, SmallLabel } from './bits';
@@ -336,6 +337,8 @@ function ExpenseSheet({ visible, editor }: { visible: boolean; editor: Extract<E
   const [saving, setSaving] = useState(false);
   const value = Number(amount || '0');
   const ro = !t.canEdit;
+  const est = mode === 'act' ? (linkAct?.est_cost ?? 0) : 0;
+  const odd = mode === 'act' && looksOff(value, est) && value >= 1_000_000;
 
   function press(k: (typeof KEYS)[number]) {
     if (ro) return;
@@ -464,6 +467,22 @@ function ExpenseSheet({ visible, editor }: { visible: boolean; editor: Extract<E
         adjustsFontSizeToFit>
         {formatMoney(value)}
       </Animated.Text>
+      {odd && !ro ? (
+        <Animated.View entering={FadeInDown.duration(180)} style={styles.oddBox}>
+          <Icon name="alert" size={16} color={palette.sunDark} strokeWidth={2.4} />
+          <Text style={styles.oddText}>
+            {est
+              ? `Gấp ${Math.round(value / est)} lần dự kiến (~${formatMoneyShort(est)}). Bấm thừa 000?`
+              : `${formatMoneyShort(value)} khá lớn. Bấm thừa 000?`}
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => setAmount(String(Math.round(value / 1000)))}
+            style={({ pressed }) => [styles.oddFix, pressed && { opacity: 0.8 }]}>
+            <Text style={styles.oddFixText}>Sửa thành {formatMoneyShort(Math.round(value / 1000))}</Text>
+          </Pressable>
+        </Animated.View>
+      ) : null}
       {error ? (
         <Animated.Text
           entering={FadeInDown}
@@ -763,6 +782,18 @@ function BudgetSheet({ visible }: { visible: boolean }) {
 }
 
 const styles = StyleSheet.create({
+  oddBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexWrap: 'wrap',
+    gap: 8,
+    padding: 10,
+    borderRadius: 14,
+    backgroundColor: palette.sunLight,
+  },
+  oddText: { flex: 1, minWidth: 160, fontFamily: font.semibold, fontSize: 13, color: palette.sunDark, lineHeight: 18 },
+  oddFix: { paddingHorizontal: 12, height: 32, borderRadius: 99, backgroundColor: palette.sunDark, justifyContent: 'center' },
+  oddFixText: { fontFamily: font.extrabold, fontSize: 12, color: '#fff' },
   linkedRow: {
     flexDirection: 'row',
     alignItems: 'center',

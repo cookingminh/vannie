@@ -61,7 +61,7 @@ const SAME_PLACE_M = 80;
 
 const geoCache = new Map<string, { lat: number; lng: number; zoom: number } | null>();
 
-export function MapTab() {
+export function MapTab({ onCollapse }: { onCollapse?: () => void } = {}) {
   const t = useTrip();
   const { toast } = useFeedback();
   const [box, setBox] = useState({ w: 0, h: 0 });
@@ -308,6 +308,15 @@ export function MapTab() {
               style={[styles.pinBtn, pinMode && { backgroundColor: colors.accent }]}>
               <Icon name={pinMode ? 'x' : 'plus'} size={16} color={pinMode ? '#fff' : colors.ink} strokeWidth={2.4} />
               <Text style={[styles.pinBtnText, pinMode && { color: '#fff' }]}>{pinMode ? 'Huỷ' : 'Ghim'}</Text>
+            </Pressable>
+          ) : null}
+          {onCollapse ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Thu gọn bản đồ"
+              onPress={onCollapse}
+              style={({ hovered }) => [styles.foldBtn, hovered && { backgroundColor: '#EFEAE2' }]}>
+              <Icon name="chevronRight" size={18} color={colors.ink} strokeWidth={2.4} />
             </Pressable>
           ) : null}
         </Animated.View>
@@ -1070,6 +1079,14 @@ function PhotoViewer({
 }
 
 const styles = StyleSheet.create({
+  foldBtn: {
+    width: 38,
+    height: 38,
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#F6F2EC',
+  },
   top: { position: 'absolute', top: 12, left: 12, right: 12, gap: 8 },
   headCard: {
     backgroundColor: '#fff',

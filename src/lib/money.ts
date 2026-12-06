@@ -71,3 +71,11 @@ export function suggestTransfers(balances: Balance[]): Transfer[] {
   }
   return out;
 }
+
+/**
+ * An amount far beyond the plan is most likely a slip on the keypad (an extra 000).
+ * Flag it so it gets a second look, without blocking anything.
+ */
+export function looksOff(amount: number, est: number) {
+  return est > 0 ? amount >= 10 * est && amount >= 2_000_000 : amount >= 20_000_000;
+}

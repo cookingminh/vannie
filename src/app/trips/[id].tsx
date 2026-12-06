@@ -17,6 +17,7 @@ import { OverviewTab } from '@/features/trip/overview';
 import { SplitTab } from '@/features/trip/split';
 import { TripProvider, useTrip, type TripTab } from '@/features/trip/trip-context';
 import { formatDateRange, tripStatusLine } from '@/lib/format';
+import { usePref } from '@/lib/prefs';
 import { colors, coverTheme, font, palette, radius, shadow } from '@/lib/theme';
 
 const TABS: { key: TripTab; label: string; icon: IconName }[] = [
@@ -72,6 +73,7 @@ function TripShell() {
   const insets = useSafeAreaInsets();
   const wide = width >= 900;
   const [refreshing, setRefreshing] = useState(false);
+  const [mapOpen, setMapOpen] = usePref<boolean>('splitMap', true);
 
   // Coming back from "edit trip": refresh.
   const first = useRef(true);
@@ -121,15 +123,19 @@ function TripShell() {
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       {wide ? <TopNav /> : <PhoneTopBar />}
       {plan ? (
-        <View style={styles.split}>
-          <View style={styles.splitLeft}>
+        <View style={[styles.split, !mapOpen && { justifyContent: 'center' }]}>
+          <View style={[styles.splitLeft, !mapOpen && { maxWidth: 1180 }]}>
             <ScrollView contentContainerStyle={styles.splitScroll} showsVerticalScrollIndicator={false}>
               <CalendarTab />
             </ScrollView>
           </View>
-          <View style={styles.splitMap}>
-            <MapTab />
-          </View>
+          {mapOpen ? (
+            <Animated.View entering={FadeIn.duration(220)} style={styles.splitMap}>
+              <MapTab onCollapse={() => setMapOpen(false)} />
+            </Animated.View>
+          ) : (
+            <MapRail onOpen={() => setMapOpen(true)} />
+          )}
         </View>
       ) : t.tab === 'map' ? (
         <View style={{ flex: 1, marginBottom: navH }}>
@@ -141,6 +147,33 @@ function TripShell() {
       {!wide ? <BottomNav /> : null}
       <Editors />
     </View>
+  );
+}
+
+/** The folded map: a slim strip that gives the plan the whole width. */
+function MapRail({ onOpen }: { onOpen: () => void }) {
+  const t = useTrip();
+  const pins = t.places.length;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Mở bản đồ"
+      onPress={onOpen}
+      style={({ hovered, pressed }) => [
+        styles.mapRail,
+        hovered && { backgroundColor: '#DCE9D6' },
+        pressed && { transform: [{ scale: 0.98 }] },
+      ]}>
+      <View style={styles.mapRailIcon}>
+        <Icon name="mapPin" size={18} color={palette.purple} strokeWidth={2.4} />
+      </View>
+      <Text style={styles.mapRailText}>Bản đồ</Text>
+      <View style={styles.mapRailCount}>
+        <Text style={styles.mapRailCountText}>{pins}</Text>
+      </View>
+      <View style={{ flex: 1 }} />
+      <Icon name="chevronLeft" size={18} color={colors.muted} />
+    </Pressable>
   );
 }
 
@@ -359,6 +392,38 @@ const styles = StyleSheet.create({
   split: { flex: 1, flexDirection: 'row', gap: 16, padding: 16, paddingBottom: 16 },
   splitLeft: { flex: 1, minWidth: 460, maxWidth: 780 },
   splitScroll: { paddingBottom: 40, paddingHorizontal: 4, paddingTop: 4 },
+  mapRail: {
+    width: 64,
+    borderRadius: 24,
+    backgroundColor: '#E4EDE0',
+    alignItems: 'center',
+    paddingVertical: 16,
+    gap: 10,
+    ...shadow.card,
+  },
+  mapRailIcon: {
+    width: 40,
+    height: 40,
+    borderRadius: 14,
+    backgroundColor: '#fff',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  mapRailText: {
+    fontFamily: font.bold,
+    fontSize: 12,
+    color: colors.ink,
+  },
+  mapRailCount: {
+    minWidth: 24,
+    height: 20,
+    borderRadius: 10,
+    paddingHorizontal: 6,
+    backgroundColor: palette.purple,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  mapRailCountText: { fontFamily: font.extrabold, fontSize: 11, color: '#fff' },
   splitMap: {
     flex: 1.05,
     borderRadius: 24,

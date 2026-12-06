@@ -11,6 +11,7 @@ import { CATEGORIES, CATEGORY_ORDER, CATEGORY_VIVID as VIVID } from '@/lib/categ
 import { dayLabel, fromMin, hhmm, normalizeTime, toMin, todayISO } from '@/lib/dates';
 import { formatMoney, formatMoneyShort, friendlyError, initials, colorFor } from '@/lib/format';
 import { distanceM, formatDistance } from '@/lib/geo';
+import { looksOff } from '@/lib/money';
 import { colors, font, palette, shadow } from '@/lib/theme';
 import type { Activity, Category, Expense } from '@/lib/types';
 
@@ -531,7 +532,13 @@ function ActRow({
         )}
       </Pressable>
       {xs.map((e) => (
-        <ExpenseLine key={e.id} e={e} extra={!e.activity_id} />
+        <ExpenseLine
+          key={e.id}
+          e={e}
+          extra={!e.activity_id}
+          host={a.title}
+          odd={looksOff(e.amount, a.est_cost)}
+        />
       ))}
       {t.canEdit ? (
         <Pressable
@@ -602,10 +609,28 @@ function ExtraRow({ e, wide, first, last }: { e: Expense; wide: boolean; first: 
   );
 }
 
+const same = (a: string, b?: string) => !!b && a.trim().toLowerCase() === b.trim().toLowerCase();
+
 /** One expense: time, what, who paid, how much. Tap to edit. */
-function ExpenseLine({ e, extra, big }: { e: Expense; extra?: boolean; big?: boolean }) {
+function ExpenseLine({
+  e,
+  extra,
+  big,
+  host,
+  odd,
+}: {
+  e: Expense;
+  extra?: boolean;
+  big?: boolean;
+  /** The activity it sits under: a title that just repeats it is left out. */
+  host?: string;
+  odd?: boolean;
+}) {
   const t = useTrip();
   const payer = t.memberName(e.paid_by);
+  const n = t.members.length;
+  const split = e.shares.length === n ? `chia ${n}` : e.shares.length === 1 ? 'một mình' : `chia ${e.shares.length}`;
+  const repeat = same(e.title, host);
   return (
     <Pressable
       accessibilityRole="button"
@@ -621,7 +646,7 @@ function ExpenseLine({ e, extra, big }: { e: Expense; extra?: boolean; big?: boo
       <View style={{ flex: 1, minWidth: 0 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
           <Text style={[styles.lineTitle, big && { fontSize: 14 }, { flexShrink: 1 }]} numberOfLines={1}>
-            {e.title}
+            {repeat ? `${payer} trả` : e.title}
           </Text>
           {extra ? (
             <View style={styles.extraTag}>
@@ -635,13 +660,21 @@ function ExpenseLine({ e, extra, big }: { e: Expense; extra?: boolean; big?: boo
             <Text style={styles.payerText}>{initials(payer)}</Text>
           </View>
           <Text style={styles.lineMeta} numberOfLines={1}>
-            {payer} trả
+            {repeat ? split : `${payer} trả`}
           </Text>
         </View>
       </View>
-      <Text style={[styles.lineMoney, big && { fontSize: 15 }, extra && { color: palette.coralDark }]}>
-        {formatMoneyShort(e.amount)}
-      </Text>
+      <View style={{ alignItems: 'flex-end', gap: 2 }}>
+        <Text style={[styles.lineMoney, big && { fontSize: 15 }, extra && { color: palette.coralDark }]}>
+          {formatMoneyShort(e.amount)}
+        </Text>
+        {odd ? (
+          <View style={styles.oddTag}>
+            <Icon name="alert" size={10} color={palette.sunDark} strokeWidth={2.6} />
+            <Text style={styles.oddTagText}>Kiểm tra?</Text>
+          </View>
+        ) : null}
+      </View>
     </Pressable>
   );
 }
@@ -881,6 +914,16 @@ function SpendSheet({
 /* ------------------------------------------------------------------ styles */
 
 const styles = StyleSheet.create({
+  oddTag: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 3,
+    paddingHorizontal: 6,
+    height: 20,
+    borderRadius: 6,
+    backgroundColor: palette.sunLight,
+  },
+  oddTagText: { fontFamily: font.extrabold, fontSize: 10, color: palette.sunDark },
   card: { backgroundColor: '#fff', borderRadius: 22, padding: 14, gap: 12, ...shadow.card },
   head: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   title: { fontFamily: font.display, fontSize: 18, letterSpacing: -0.3, color: colors.ink },

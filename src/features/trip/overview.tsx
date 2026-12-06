@@ -9,6 +9,7 @@ import { Appear, AvatarStack, Button, IconBubble, T } from '@/components/ui';
 import { CATEGORIES, CATEGORY_ORDER, ratioBar, ratioTone } from '@/lib/categories';
 import { dayShort, dow, todayISO } from '@/lib/dates';
 import { daysFromToday, formatDateRange, formatMoney, formatMoneyShort, tripPhase, tripStatusLine } from '@/lib/format';
+import { looksOff } from '@/lib/money';
 import { colors, font, palette, radius, shadow } from '@/lib/theme';
 import type { Category } from '@/lib/types';
 
@@ -79,6 +80,11 @@ export function OverviewTab() {
     return { k, spent, plan, r: plan ? spent / plan : spent > 0 ? 2 : 0, exps, linkedEst, linkedAct };
   });
 
+  // One amount way out of line with its plan is usually a typo; surface it where everyone looks first.
+  const estOf = (id: string | null) => (id ? (t.activities.find((a) => a.id === id)?.est_cost ?? 0) : 0);
+  const suspect = t.canEdit
+    ? [...t.expenses].sort((a, b) => b.amount - a.amount).find((e) => looksOff(e.amount, estOf(e.activity_id)))
+    : undefined;
   const insight = buildInsight(cats, t.spentTotal, t.members.length, t.expenses.length);
   const visited = t.places.filter((p) => p.visited_at).length;
 
@@ -195,7 +201,21 @@ export function OverviewTab() {
           ) : null}
 
           {/* Insight */}
-          <Appear index={3}>
+          <Appear index={3} style={{ gap: 10 }}>
+            {suspect ? (
+              <PressCard
+                onPress={() => t.openEditor({ kind: 'expense', expense: suspect })}
+                style={[styles.insight, { backgroundColor: palette.coralLight, alignItems: 'center' }]}>
+                <Icon name="alert" size={20} color={palette.coralDark} />
+                <Text style={[styles.insightText, { color: palette.coralDark }]}>
+                  <Text style={{ fontFamily: font.extrabold }}>
+                    {suspect.title} · {formatMoneyShort(suspect.amount)}
+                  </Text>{' '}
+                  lớn bất thường so với dự kiến. Có bấm thừa 000 không?
+                </Text>
+                <Text style={styles.insightGo}>Xem</Text>
+              </PressCard>
+            ) : null}
             <View style={styles.insight}>
               <Icon name="bulb" size={20} color="#8A4B00" />
               <Text style={styles.insightText}>{insight}</Text>
@@ -424,7 +444,9 @@ function buildInsight(
     }
   }
   const avg = people ? ` Trung bình mỗi người đã chi ${formatMoneyShort(Math.round(spent / people))}.` : '';
-  const over = cats.find((c) => c.plan && c.spent > c.plan);
+  const over = cats
+    .filter((c) => c.plan && c.spent > c.plan)
+    .sort((a, b) => b.spent - b.plan - (a.spent - a.plan))[0];
   if (over) {
     return `${CATEGORIES[over.k].name} đã vượt ngân sách ${formatMoneyShort(over.spent - over.plan)}. Cân nhắc bớt lại ở các ngày còn lại nhé.${avg}`;
   }
@@ -503,6 +525,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     gap: 10,
     alignItems: 'flex-start',
+  },
+  insightGo: {
+    fontFamily: font.extrabold,
+    fontSize: 13,
+    color: '#fff',
+    backgroundColor: palette.coralDark,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 99,
+    overflow: 'hidden',
   },
   insightText: { flex: 1, fontFamily: font.medium, fontSize: 13, lineHeight: 19, color: colors.amberInk },
   sectionHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginTop: 4 },

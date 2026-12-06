@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import Animated, { FadeIn, FadeInDown, FadeOut, LinearTransition, ZoomIn } from 'react-native-reanimated';
 
 import { useFeedback } from '@/components/feedback';
@@ -8,9 +8,9 @@ import { Glow } from '@/components/surface';
 import { Avatar, Button, T } from '@/components/ui';
 import { CATEGORIES, CATEGORY_ORDER } from '@/lib/categories';
 import { addSettlement, deleteSettlement } from '@/lib/api';
-import { dayLabel } from '@/lib/dates';
-import { colorFor, formatMoney, friendlyError } from '@/lib/format';
-import { computeBalances, splitShares, suggestTransfers } from '@/lib/money';
+import { dayLabel, hhmm } from '@/lib/dates';
+import { colorFor, formatMoney, formatMoneyShort, friendlyError } from '@/lib/format';
+import { computeBalances, looksOff, splitShares, suggestTransfers } from '@/lib/money';
 import { colors, font, palette, radius, shadow } from '@/lib/theme';
 import type { Category } from '@/lib/types';
 
@@ -22,6 +22,7 @@ export function SplitTab() {
   const { toast } = useFeedback();
   const [filter, setFilter] = useState<Category | 'all' | 'mine'>('all');
   const [busy, setBusy] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
 
   const balances = computeBalances(
     t.members.map((m) => m.user_id),
@@ -63,15 +64,24 @@ export function SplitTab() {
     }
   }
 
-  const list = t.expenses.filter((e) =>
-    filter === 'all'
-      ? true
-      : filter === 'mine'
-        ? e.paid_by === t.me || e.shares.some((s) => s.user_id === t.me)
-        : e.category === filter,
-  );
+  const q = query.trim().toLowerCase();
+  const list = t.expenses
+    .filter((e) =>
+      filter === 'all'
+        ? true
+        : filter === 'mine'
+          ? e.paid_by === t.me || e.shares.some((s) => s.user_id === t.me)
+          : e.category === filter,
+    )
+    .filter((e) => !q || e.title.toLowerCase().includes(q) || t.memberName(e.paid_by).toLowerCase().includes(q))
+    // Newest day first, latest purchase first within a day.
+    .sort(
+      (a, b) =>
+        b.spent_on.localeCompare(a.spent_on) || (b.spent_at ?? '').localeCompare(a.spent_at ?? ''),
+    );
   const byDay = new Map<string, typeof list>();
   for (const e of list) byDay.set(e.spent_on, [...(byDay.get(e.spent_on) ?? []), e]);
+  const estOf = (id: string | null) => (id ? (t.activities.find((a) => a.id === id)?.est_cost ?? 0) : 0);
   const usedCats = CATEGORY_ORDER.filter((k) => t.expenses.some((e) => e.category === k));
 
   return (
@@ -121,8 +131,8 @@ export function SplitTab() {
                         <Text style={{ color: colors.muted, fontFamily: font.medium }}> (bạn)</Text>
                       ) : null}
                     </Text>
-                    <Text style={styles.sub}>
-                      Đã trả {formatMoney(b.paid)} · phần mình {formatMoney(b.share)}
+                    <Text style={styles.sub} numberOfLines={1}>
+                      Trả {formatMoneyShort(b.paid)} · phần {formatMoneyShort(b.share)}
                     </Text>
                     <View style={{ marginTop: 4 }}>
                       <Bar pct={(b.paid / maxPaid) * 100} color={colorFor(b.userId)} height={6} delay={150 + i * 60} />
@@ -246,6 +256,30 @@ export function SplitTab() {
             </ScrollView>
           ) : null}
 
+          {t.expenses.length > 6 ? (
+            <View style={styles.search}>
+              <Icon name="search" size={16} color={colors.muted} />
+              <TextInput
+                value={query}
+                onChangeText={setQuery}
+                placeholder="Tìm theo tên khoản chi hoặc người trả"
+                placeholderTextColor="#9C99B5"
+                accessibilityLabel="Tìm khoản chi"
+                style={[styles.searchInput, Platform.OS === 'web' && ({ outlineStyle: 'none' } as object)]}
+              />
+              {query ? (
+                <Pressable accessibilityLabel="Xoá tìm kiếm" onPress={() => setQuery('')} hitSlop={8}>
+                  <Icon name="x" size={16} color={colors.muted} />
+                </Pressable>
+              ) : null}
+            </View>
+          ) : null}
+          {list.length === 0 && t.expenses.length ? (
+            <Text style={[styles.sub, { textAlign: 'center', paddingVertical: 16 }]}>
+              Không có khoản chi nào khớp.
+            </Text>
+          ) : null}
+
           {[...byDay.entries()].map(([day, exps]) => (
             <View key={day} style={{ gap: 8 }}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
@@ -271,13 +305,19 @@ export function SplitTab() {
                           {e.title}
                         </Text>
                         <Text style={styles.sub} numberOfLines={1}>
+                          {e.spent_at ? `${hhmm(e.spent_at)} · ` : ''}
                           {e.paid_by === t.me ? 'Bạn' : t.memberName(e.paid_by)} trả ·{' '}
                           {e.shares.length === n ? `chia đều ${n}` : `chia ${e.shares.length} người`}
                         </Text>
                       </View>
                       <View style={{ alignItems: 'flex-end' }}>
-                        <Text style={styles.expAmt}>{formatMoney(e.amount)}</Text>
-                        {mine ? <Text style={styles.sub}>phần bạn {formatMoney(mine)}</Text> : null}
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                          {looksOff(e.amount, estOf(e.activity_id)) ? (
+                            <Icon name="alert" size={14} color={palette.sunDark} strokeWidth={2.4} />
+                          ) : null}
+                          <Text style={styles.expAmt}>{formatMoney(e.amount)}</Text>
+                        </View>
+                        {mine ? <Text style={styles.sub}>phần bạn {formatMoneyShort(mine)}</Text> : null}
                       </View>
                     </Pressable>
                   );
@@ -348,6 +388,17 @@ const styles = StyleSheet.create({
     backgroundColor: '#fff',
     ...shadow.card,
   },
+  search: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    height: 44,
+    paddingHorizontal: 14,
+    borderRadius: 14,
+    backgroundColor: '#fff',
+    ...shadow.card,
+  },
+  searchInput: { flex: 1, fontFamily: font.medium, fontSize: 14, color: colors.ink, height: 44 },
   listCard: { backgroundColor: '#fff', borderRadius: radius.lg, overflow: 'hidden', ...shadow.card },
   expRow: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12 },
   expTitle: { fontFamily: font.bold, fontSize: 14, color: colors.ink },
