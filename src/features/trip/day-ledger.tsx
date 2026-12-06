@@ -20,6 +20,9 @@ import { useTrip } from './trip-context';
 const vivid = (k: Category) => VIVID[k];
 const TIME_W = 50;
 const RAIL_W = 24;
+// Phones: a slimmer time column and rail so both cards keep room.
+const TIME_SM = 40;
+const RAIL_SM = 20;
 
 /* ------------------------------------------------------------------ rows */
 
@@ -220,7 +223,7 @@ export function DayLedger({ day, timed, now }: { day: string; timed: Activity[];
       ) : (
         <View style={{ marginTop: 4 }}>
           <View style={[styles.colHeads, !wide && { gap: 8 }]}>
-            {wide ? <View style={{ width: TIME_W + RAIL_W }} /> : null}
+            <View style={{ width: wide ? TIME_W + RAIL_W : TIME_SM + RAIL_SM }} />
             <View style={[styles.colHeadBox, { flex: wide ? 1.25 : 1 }]}>
               <Icon name="mapPin" size={12} color={palette.purpleDark} strokeWidth={2.6} />
               <Text style={[styles.colHead, { color: palette.purpleDark }]}>Địa điểm</Text>
@@ -488,6 +491,7 @@ function Rail({
   first,
   last,
   dashed,
+  small,
 }: {
   color: string;
   icon: IconName;
@@ -495,9 +499,10 @@ function Rail({
   first?: boolean;
   last?: boolean;
   dashed?: boolean;
+  small?: boolean;
 }) {
   return (
-    <View style={styles.rail}>
+    <View style={[styles.rail, small && { width: RAIL_SM }]}>
       {!first ? <View style={[styles.railLine, { top: 0, height: 14 }]} /> : null}
       {!last ? <View style={[styles.railLine, { top: 14, bottom: 0 }]} /> : null}
       <View
@@ -557,19 +562,12 @@ function ActRow({
         hovered && styles.lift,
         pressed && { transform: [{ scale: 0.99 }] },
         { flex: wide ? 1.25 : 1 },
+        !wide && { alignSelf: 'flex-start' },
       ]}>
       <View style={[styles.planStripe, { backgroundColor: vivid(a.category) }]} />
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-        {wide ? (
-          <>
-            <Text style={[styles.planCat, { color: c.color }]}>{c.name}</Text>
-            <Text style={styles.planDur}>· {hoursText(dur)}</Text>
-          </>
-        ) : (
-          <Text style={[styles.planTime, live && { color: palette.coralDark }]}>
-            {hhmm(a.start_time)}–{fromMin(end)}
-          </Text>
-        )}
+        <Text style={[styles.planCat, { color: c.color }]}>{c.name}</Text>
+        {wide ? <Text style={styles.planDur}>· {hoursText(dur)}</Text> : null}
         {live ? (
           <View style={styles.liveTag}>
             <Text style={styles.liveTagText}>{wide ? 'Đang diễn ra' : 'Đang đi'}</Text>
@@ -748,18 +746,12 @@ function ActRow({
     </View>
   );
 
-  if (!wide) {
-    return (
-      <View style={styles.rowSm}>
-        {plan}
-        {money}
-      </View>
-    );
-  }
   return (
     <View style={styles.row}>
-      <View style={styles.timeCol}>
-        <Text style={[styles.time, live && { color: palette.coralDark }]}>{hhmm(a.start_time)}</Text>
+      <View style={[styles.timeCol, !wide && styles.timeColSm]}>
+        <Text style={[styles.time, !wide && styles.timeSm, live && { color: palette.coralDark }]}>
+          {hhmm(a.start_time)}
+        </Text>
         <Text style={styles.timeEnd}>{fromMin(end)}</Text>
       </View>
       <Rail
@@ -769,8 +761,9 @@ function ActRow({
         first={first}
         last={last}
         dashed={!ended && !xs.length}
+        small={!wide}
       />
-      <View style={[styles.body, { flexDirection: 'row', gap: 10 }]}>
+      <View style={[styles.body, { flexDirection: 'row', gap: wide ? 10 : 6 }, !wide && { paddingLeft: 2 }]}>
         {plan}
         {money}
       </View>
@@ -781,13 +774,18 @@ function ActRow({
 function ExtraRow({ e, wide, first, last }: { e: Expense; wide: boolean; first: boolean; last: boolean }) {
   if (!wide) {
     return (
-      <View style={styles.rowSm}>
-        <View style={styles.extraSm}>
-          <Text style={[styles.planTime, { color: palette.coralDark }]}>{hhmm(e.spent_at)}</Text>
-          <Text style={styles.extraNoteText}>Ngoài kế hoạch</Text>
+      <View style={styles.row}>
+        <View style={[styles.timeCol, styles.timeColSm]}>
+          <Text style={[styles.time, styles.timeSm, { color: palette.coralDark }]}>{hhmm(e.spent_at)}</Text>
         </View>
-        <View style={[styles.money, styles.moneyExtra, { flex: 1, padding: 6 }]}>
-          <ExpenseLine e={e} compact />
+        <Rail color={palette.coral} icon="wallet" first={first} last={last} small />
+        <View style={[styles.body, { flexDirection: 'row', gap: 6, paddingLeft: 2 }]}>
+          <View style={styles.extraSm}>
+            <Text style={styles.extraNoteText}>Ngoài kế hoạch</Text>
+          </View>
+          <View style={[styles.money, styles.moneyExtra, { flex: 1, padding: 6 }]}>
+            <ExpenseLine e={e} compact />
+          </View>
         </View>
       </View>
     );
@@ -838,6 +836,35 @@ function ExpenseLine({
   const n = t.members.length;
   const split = e.shares.length === n ? `chia ${n}` : e.shares.length === 1 ? 'một mình' : `chia ${e.shares.length}`;
   const repeat = same(e.title, host);
+  if (compact) {
+    // Narrow column: the title gets its own line, who paid and how much sit underneath.
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`${hhmm(e.spent_at)} ${e.title} ${formatMoneyShort(e.amount)}`}
+        onPress={() => t.openEditor({ kind: 'expense', expense: e })}
+        style={({ hovered, pressed }) => [
+          styles.lineSm,
+          (hovered || pressed) && { backgroundColor: 'rgba(120,84,40,0.06)' },
+        ]}>
+        {repeat ? null : (
+          <Text style={styles.lineTitle} numberOfLines={1}>
+            {e.title}
+          </Text>
+        )}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+          <View style={[styles.payer, { backgroundColor: colorFor(e.paid_by) }]}>
+            <Text style={styles.payerText}>{initials(payer)}</Text>
+          </View>
+          <Text style={[styles.lineMeta, { flex: 1 }]} numberOfLines={1}>
+            {payer}
+          </Text>
+          {odd ? <Icon name="alert" size={12} color={palette.sunDark} strokeWidth={2.6} /> : null}
+          <Text style={[styles.lineMoney, extra && { color: palette.coralDark }]}>{formatMoneyShort(e.amount)}</Text>
+        </View>
+      </Pressable>
+    );
+  }
   return (
     <Pressable
       accessibilityRole="button"
@@ -904,7 +931,7 @@ function GapRow({
   const t = useTrip();
   return (
     <View style={styles.gap}>
-      {wide ? <Spine /> : null}
+      <Spine small={!wide} />
       <View style={styles.gapBody}>
         <Text style={styles.gapText}>
           Trống {hoursText(to - from)} · {fromMin(from)}–{fromMin(to)}
@@ -934,11 +961,11 @@ function GapRow({
 }
 
 /** The dashed stretch of the time rail beside a gap or a travel leg (wide layout). */
-function Spine() {
+function Spine({ small }: { small?: boolean }) {
   return (
     <>
-      <View style={{ width: TIME_W }} />
-      <View style={styles.rail}>
+      <View style={{ width: small ? TIME_SM : TIME_W }} />
+      <View style={[styles.rail, small && { width: RAIL_SM }]}>
         <View style={[styles.railLine, styles.railDashed, { top: 0, bottom: 0 }]} />
       </View>
     </>
@@ -948,7 +975,7 @@ function Spine() {
 function LegRow({ leg, wide }: { leg: Leg; wide: boolean }) {
   return (
     <View style={[styles.gap, { minHeight: 34 }]}>
-      {wide ? <Spine /> : null}
+      <Spine small={!wide} />
       <View style={[styles.gapBody, { paddingVertical: 4 }]}>
         <LegChip leg={leg} />
       </View>
@@ -971,20 +998,16 @@ function NowRow({ day, at, wide }: { day: string; at: number; wide: boolean }) {
   const t = useTrip();
   return (
     <View style={styles.nowRow}>
-      {wide ? (
-        <>
-          <View style={styles.timeCol}>
-            <Text style={[styles.time, { color: palette.coralDark }]}>{fromMin(at)}</Text>
-          </View>
-          <View style={styles.rail}>
-            <View style={[styles.railLine, { top: 0, bottom: 0 }]} />
-            <View style={styles.nowDot} />
-          </View>
-        </>
-      ) : null}
+      <View style={[styles.timeCol, !wide && styles.timeColSm]}>
+        <Text style={[styles.time, !wide && styles.timeSm, { color: palette.coralDark }]}>{fromMin(at)}</Text>
+      </View>
+      <View style={[styles.rail, !wide && { width: RAIL_SM }]}>
+        <View style={[styles.railLine, { top: 0, bottom: 0 }]} />
+        <View style={styles.nowDot} />
+      </View>
       <View style={styles.nowBody}>
         <View style={styles.nowLine} />
-        <Text style={styles.nowText}>{wide ? 'Bây giờ' : `Bây giờ ${fromMin(at)}`}</Text>
+        <Text style={styles.nowText}>Bây giờ</Text>
         {t.canEdit ? (
           <Pressable
             accessibilityRole="button"
@@ -1274,6 +1297,8 @@ const styles = StyleSheet.create({
   },
 
   row: { flexDirection: 'row' },
+  timeColSm: { width: TIME_SM, paddingRight: 4 },
+  timeSm: { fontSize: 13 },
   rowSm: { flexDirection: 'row', gap: 8, paddingBottom: 10, alignItems: 'stretch' },
   colHeadBox: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   planTime: { fontFamily: font.display, fontSize: 13, letterSpacing: -0.2, color: colors.ink },
@@ -1373,6 +1398,7 @@ const styles = StyleSheet.create({
   },
   moneyAddText: { fontFamily: font.extrabold, fontSize: 12, color: palette.coralDark },
 
+  lineSm: { gap: 2, paddingHorizontal: 6, paddingVertical: 5, borderRadius: 10 },
   line: {
     flexDirection: 'row',
     alignItems: 'center',
