@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import Animated, { FadeInDown, ZoomIn } from 'react-native-reanimated';
 
@@ -339,6 +339,8 @@ function ExpenseSheet({ visible, editor }: { visible: boolean; editor: Extract<E
   const ro = !t.canEdit;
   const est = mode === 'act' ? (linkAct?.est_cost ?? 0) : 0;
   const narrow = useWindowDimensions().width < 700;
+  // Nobody pays 45đ: a short number is almost always thousands.
+  const tiny = value > 0 && value < 1000;
   const odd = mode === 'act' && looksOff(value, est) && value >= 1_000_000;
 
   function press(k: (typeof KEYS)[number]) {
@@ -348,11 +350,17 @@ function ExpenseSheet({ visible, editor }: { visible: boolean; editor: Extract<E
     else setAmount((s) => (s + k).replace(/^0+/, '').slice(0, 12));
   }
 
-  // Desktop web: type digits on the keyboard.
+  // Desktop web: type digits on the keyboard, Enter saves (the title field submits on its own).
+  const saveRef = useRef<() => void>(() => {});
   useEffect(() => {
     if (Platform.OS !== 'web' || !visible || ro) return;
     const onKey = (ev: KeyboardEvent) => {
       const target = ev.target as HTMLElement | null;
+      if (ev.key === 'Enter' && target?.tagName !== 'TEXTAREA' && target?.getAttribute('role') !== 'button') {
+        ev.preventDefault();
+        saveRef.current();
+        return;
+      }
       if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) return;
       if (/^\d$/.test(ev.key)) setAmount((s) => (s + ev.key).replace(/^0+/, '').slice(0, 12));
       else if (ev.key === 'Backspace') setAmount((s) => s.slice(0, -1));
@@ -361,6 +369,9 @@ function ExpenseSheet({ visible, editor }: { visible: boolean; editor: Extract<E
     return () => window.removeEventListener('keydown', onKey);
   }, [visible, ro]);
 
+  saveRef.current = () => {
+    if (!saving) save();
+  };
   async function save() {
     setError(null);
     if (!value) return setError('Nhập số tiền nhé.');
@@ -507,6 +518,18 @@ function ExpenseSheet({ visible, editor }: { visible: boolean; editor: Extract<E
           Gõ số tiền trên bàn phím máy, hoặc bấm các phím số ở cuối
         </Text>
       ) : null}
+      {tiny && !ro ? (
+        <Animated.View entering={FadeInDown.duration(180)} style={styles.oddBox}>
+          <Icon name="alert" size={16} color={palette.sunDark} strokeWidth={2.4} />
+          <Text style={styles.oddText}>Ý bạn là {formatMoney(value * 1000)}?</Text>
+          <Pressable
+            accessibilityRole="button"
+            onPress={() => setAmount(String(value * 1000))}
+            style={({ pressed }) => [styles.oddFix, pressed && { opacity: 0.8 }]}>
+            <Text style={styles.oddFixText}>Đổi thành {formatMoneyShort(value * 1000)}</Text>
+          </Pressable>
+        </Animated.View>
+      ) : null}
       {odd && !ro ? (
         <Animated.View entering={FadeInDown.duration(180)} style={styles.oddBox}>
           <Icon name="alert" size={16} color={palette.sunDark} strokeWidth={2.4} />
@@ -548,6 +571,8 @@ function ExpenseSheet({ visible, editor }: { visible: boolean; editor: Extract<E
       <Field
         label={mode === 'est' ? 'Dự kiến cho việc gì?' : 'Chi cho gì?'}
         value={title}
+        returnKeyType="done"
+        onSubmitEditing={() => saveRef.current()}
         onChangeText={(v) => {
           setTitle(v);
           // A new, unlinked entry: let the words pick the category until the person picks one.

@@ -328,6 +328,7 @@ function DayStrip({
         const on = d === selected;
         const isToday = d === today;
         const acts = activitiesOn(t.activities, d);
+        const spent = t.expenses.reduce((sum, e) => (e.spent_on === d ? sum + e.amount : sum), 0);
         return (
           <Pressable
             key={d}
@@ -356,6 +357,9 @@ function DayStrip({
                 <View style={[styles.ticketDot, { backgroundColor: on ? '#ffffff66' : '#D6D3E6' }]} />
               ) : null}
             </View>
+            <Text style={[styles.ticketSpent, on && { color: '#E4DEFF' }]} numberOfLines={1}>
+              {spent ? formatMoneyShort(spent) : '—'}
+            </Text>
           </Pressable>
         );
       })}
@@ -1639,13 +1643,14 @@ const styles = StyleSheet.create({
   ticket: {
     flexGrow: 1,
     minWidth: 70,
-    maxWidth: 120,
+    maxWidth: 170,
     borderRadius: 18,
     paddingVertical: 10,
     alignItems: 'center',
     backgroundColor: '#fff',
     ...shadow.card,
   },
+  ticketSpent: { marginTop: 4, fontFamily: font.bold, fontSize: 10, color: colors.muted },
   ticketOn: {
     backgroundColor: palette.purple,
     boxShadow: '0 10px 20px rgba(91,61,245,0.35)',

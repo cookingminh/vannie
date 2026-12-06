@@ -35,58 +35,67 @@ export function AddMenu({
     const s = toMin(a.start_time)!;
     return now >= s && now < (toMin(a.end_time) ?? s + 60);
   });
-  const items: { key: string; icon: IconName; title: string; sub: string; bg: string; fg: string; run: () => void }[] =
-    [
-      ...(live
-        ? [
-            {
-              key: 'live',
-              icon: CATEGORIES[live.category].icon,
-              title: `Ghi cho ${live.title}`,
-              sub: `Đang diễn ra · ${hhmm(live.start_time)}${live.end_time ? `–${hhmm(live.end_time)}` : ''}`,
-              bg: palette.sun,
-              fg: palette.sunDark,
-              run: () => t.openEditor({ kind: 'expense', activity: live, time: fromMin(now) }),
-            },
-          ]
-        : []),
-      {
-        key: 'now',
-        icon: 'wallet',
-        title: 'Ghi chi tiêu ngay',
-        sub: `Vừa mua gì đó? Ghi lúc ${fromMin(nowMinutes())} hôm nay`,
-        bg: palette.coral,
-        fg: '#fff',
-        run: () => t.openEditor({ kind: 'expense', now: true }),
-      },
-      {
-        key: 'plan',
-        icon: 'calendar',
-        title: 'Lên kế hoạch',
-        sub: 'Thêm hoạt động vào lịch trình',
-        bg: palette.purple,
-        fg: '#fff',
-        run: () => t.openEditor({ kind: 'activity', day: t.focusDay ?? undefined }),
-      },
-      {
-        key: 'stay',
-        icon: 'catStay',
-        title: 'Thêm chỗ ở',
-        sub: 'Khách sạn, homestay cho những đêm nào',
-        bg: palette.mintLight,
-        fg: palette.mintDark,
-        run: () => t.openEditor({ kind: 'stay' }),
-      },
-      {
-        key: 'other',
-        icon: 'plus',
-        title: 'Khoản chi khác',
-        sub: 'Chọn ngày, người trả, chia cho ai',
-        bg: palette.purpleLight,
-        fg: palette.purpleDark,
-        run: () => t.openEditor({ kind: 'expense' }),
-      },
-    ];
+  const items: {
+    key: string;
+    icon: IconName;
+    title: string;
+    sub: string;
+    bg: string;
+    fg: string;
+    run: () => void;
+    kbd?: string;
+  }[] = [
+    ...(live
+      ? [
+          {
+            key: 'live',
+            icon: CATEGORIES[live.category].icon,
+            title: `Ghi cho ${live.title}`,
+            sub: `Đang diễn ra · ${hhmm(live.start_time)}${live.end_time ? `–${hhmm(live.end_time)}` : ''}`,
+            bg: palette.sun,
+            fg: palette.sunDark,
+            run: () => t.openEditor({ kind: 'expense', activity: live, time: fromMin(now) }),
+          },
+        ]
+      : []),
+    {
+      key: 'now',
+      icon: 'wallet',
+      title: 'Ghi chi tiêu ngay',
+      sub: `Vừa mua gì đó? Ghi lúc ${fromMin(nowMinutes())} hôm nay`,
+      bg: palette.coral,
+      fg: '#fff',
+      run: () => t.openEditor({ kind: 'expense', now: true }),
+      kbd: 'N',
+    },
+    {
+      key: 'plan',
+      icon: 'calendar',
+      title: 'Lên kế hoạch',
+      sub: 'Thêm hoạt động vào lịch trình',
+      bg: palette.purple,
+      fg: '#fff',
+      run: () => t.openEditor({ kind: 'activity', day: t.focusDay ?? undefined }),
+    },
+    {
+      key: 'stay',
+      icon: 'catStay',
+      title: 'Thêm chỗ ở',
+      sub: 'Khách sạn, homestay cho những đêm nào',
+      bg: palette.mintLight,
+      fg: palette.mintDark,
+      run: () => t.openEditor({ kind: 'stay' }),
+    },
+    {
+      key: 'other',
+      icon: 'plus',
+      title: 'Khoản chi khác',
+      sub: 'Chọn ngày, người trả, chia cho ai',
+      bg: palette.purpleLight,
+      fg: palette.purpleDark,
+      run: () => t.openEditor({ kind: 'expense' }),
+    },
+  ];
   const top = 'top' in anchor;
   return (
     <Modal transparent visible={open} animationType="none" onRequestClose={onClose}>
@@ -116,6 +125,11 @@ export function AddMenu({
                 {x.sub}
               </Text>
             </View>
+            {x.kbd && top ? (
+              <View style={styles.kbd}>
+                <Text style={styles.kbdText}>{x.kbd}</Text>
+              </View>
+            ) : null}
           </Pressable>
         ))}
       </Animated.View>
@@ -137,6 +151,17 @@ const styles = StyleSheet.create({
   },
   item: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 10, borderRadius: 16 },
   icon: { width: 42, height: 42, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  kbd: {
+    minWidth: 24,
+    height: 24,
+    borderRadius: 7,
+    borderWidth: 1,
+    borderBottomWidth: 2,
+    borderColor: '#DED6CA',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  kbdText: { fontFamily: font.bold, fontSize: 12, color: colors.muted },
   title: { fontFamily: font.extrabold, fontSize: 15, color: colors.ink },
   sub: { fontFamily: font.medium, fontSize: 12, color: colors.muted },
 });

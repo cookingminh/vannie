@@ -1,6 +1,15 @@
 import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Pressable, RefreshControl, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import {
+  Platform,
+  Pressable,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+} from 'react-native';
 import Animated, { FadeIn } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -74,6 +83,24 @@ function TripShell() {
   const wide = width >= 900;
   const [refreshing, setRefreshing] = useState(false);
   const [mapOpen, setMapOpen] = usePref<boolean>('splitMap', true);
+
+  // Desktop: press N anywhere (outside a text field) to log a purchase.
+  const editorOpen = !!t.editor;
+  useEffect(() => {
+    if (Platform.OS !== 'web' || !t.canEdit || editorOpen) return;
+    const onKey = (ev: KeyboardEvent) => {
+      const el = ev.target as HTMLElement | null;
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable)) return;
+      if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+      if (ev.key === 'n' || ev.key === 'N') {
+        ev.preventDefault();
+        t.openEditor({ kind: 'expense', now: true });
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editorOpen, t.canEdit]);
 
   // Arrived from "Ghi chi tiêu" on the home screen: open the log sheet straight away.
   const { log } = useLocalSearchParams<{ log?: string }>();
