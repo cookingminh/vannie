@@ -132,10 +132,10 @@ insert into public.places (id, trip_id, name, kind, lat, lng, address, note, vis
      12.0300, 108.4810, 'Lạc Dương', 'Cách trung tâm khoảng 20 km.', null,
      '44444444-4444-4444-8444-444444444444'),
   ('c0000000-0000-4000-8000-000000000009', 'a0000000-0000-4000-8000-000000000001', 'Homestay Đồi Thông', 'stay',
-     11.9365, 108.4300, 'Đường Hoàng Hoa Thám', '3 đêm · 2 phòng đôi, có bếp chung · check-out 11h.',
+     11.9365, 108.4300, 'Đường Hoàng Hoa Thám', '2 đêm · 2 phòng đôi, có bếp chung · check-out 11h.',
      pg_temp.at(current_date - 2, '11:00'), '22222222-2222-4222-8222-222222222222'),
   ('c0000000-0000-4000-8000-000000000010', 'a0000000-0000-4000-8000-000000000001', 'Khách sạn Colline', 'stay',
-     11.9427, 108.4362, '10 Phan Bội Châu', 'Phương án dự phòng, khoảng 2.100.000đ/đêm cho 2 phòng.', null,
+     11.9427, 108.4362, '10 Phan Bội Châu', 'Đêm cuối ở trung tâm cho gần chợ, khoảng 2.100.000đ cho 2 phòng.', null,
      '11111111-1111-4111-8111-111111111111');
 
 -- id, day offset, start, end, title, category, estimated cost, actual cost (null = not spent yet), payer, note, place
@@ -146,7 +146,7 @@ create temp table seed_items (
 insert into seed_items values
   ( 1, 'a0000000-0000-4000-8000-000000000001', 0, '06:30', '08:00', 'Bay TP.HCM → Đà Lạt', 'go', 4800000, 4320000, '11111111-1111-4111-8111-111111111111', 'Vé khứ hồi cho 4 người, đã gồm hành lý 20kg.', null),
   ( 2, 'a0000000-0000-4000-8000-000000000001', 0, '09:30', '10:15', 'Taxi về trung tâm', 'go', 400000, 360000, '33333333-3333-4333-8333-333333333333', 'Liên Khương → Phường 1.', null),
-  ( 3, 'a0000000-0000-4000-8000-000000000001', 0, '11:00', '11:45', 'Nhận phòng homestay', 'stay', 7200000, 7200000, '22222222-2222-4222-8222-222222222222', '3 đêm, 2 phòng đôi, có bếp chung.', 9),
+  ( 3, 'a0000000-0000-4000-8000-000000000001', 0, '11:00', '11:45', 'Nhận phòng homestay', 'stay', 5100000, 5100000, '22222222-2222-4222-8222-222222222222', '2 đêm, 2 phòng đôi, có bếp chung.', 9),
   ( 4, 'a0000000-0000-4000-8000-000000000001', 0, '12:30', '13:30', 'Bánh căn Nhà Chung', 'eat', 300000, 260000, '44444444-4444-4444-8444-444444444444', 'Bánh căn trứng + xíu mại, khoảng 75k/người.', null),
   ( 5, 'a0000000-0000-4000-8000-000000000001', 0, '15:00', '17:00', 'Đạp vịt Hồ Xuân Hương', 'play', 200000, 160000, '33333333-3333-4333-8333-333333333333', 'Đi lúc hoàng hôn cho đẹp.', 1),
   ( 6, 'a0000000-0000-4000-8000-000000000001', 0, '19:00', '21:30', 'Ăn vặt chợ đêm', 'eat', 600000, 740000, '11111111-1111-4111-8111-111111111111', 'Bánh tráng nướng, sữa đậu nành, xiên nướng.', 2),
@@ -159,10 +159,10 @@ insert into seed_items values
   (13, 'a0000000-0000-4000-8000-000000000001', 2, '12:00', '13:30', 'Cơm niêu', 'eat', 600000, 680000, '22222222-2222-4222-8222-222222222222', null, null),
   (14, 'a0000000-0000-4000-8000-000000000001', 2, '15:00', '16:30', 'Mua đặc sản', 'shop', 1500000, 820000, '22222222-2222-4222-8222-222222222222', 'Mứt, trà atiso, dâu tây sấy.', 2),
   (15, 'a0000000-0000-4000-8000-000000000001', 2, '19:00', '21:00', 'Nhạc acoustic', 'play', 400000, null, null, 'Đặt bàn trước. Mỗi người 1 ly cacao nóng ~50k + vé 50k.', 5),
-  (16, 'a0000000-0000-4000-8000-000000000001', 2, '21:15', '21:45', 'Về homestay nghỉ', 'stay', 0, null, null, null, 9),
+  (16, 'a0000000-0000-4000-8000-000000000001', 2, '21:15', '21:45', 'Nhận phòng Colline', 'stay', 2100000, null, null, 'Chuyển đồ từ homestay sang.', 10),
   (17, 'a0000000-0000-4000-8000-000000000001', 3, '08:00', '09:00', 'Bánh mì xíu mại', 'eat', 120000, null, null, 'Hoàng Diệu.', null),
   (18, 'a0000000-0000-4000-8000-000000000001', 3, '09:15', '09:45', 'Chụp ảnh ga Đà Lạt', 'play', 0, null, null, 'Đi sớm cho vắng.', 6),
-  (19, 'a0000000-0000-4000-8000-000000000001', 3, '10:00', '10:30', 'Trả phòng', 'stay', 0, null, null, 'Trả phòng trước 11h.', 9),
+  (19, 'a0000000-0000-4000-8000-000000000001', 3, '10:00', '10:30', 'Trả phòng', 'stay', 0, null, null, 'Trả phòng trước 11h.', 10),
   (20, 'a0000000-0000-4000-8000-000000000001', 3, '11:30', '12:15', 'Taxi ra sân bay', 'go', 400000, null, null, 'Phường 1 → Liên Khương.', null),
   (21, 'a0000000-0000-4000-8000-000000000001', 3, '13:30', '14:30', 'Bay về TP.HCM', 'go', 0, null, null, 'Vé khứ hồi đã tính ở ngày đầu.', null),
 
@@ -254,11 +254,25 @@ insert into public.expenses (trip_id, title, amount, category, spent_on, spent_a
   ('a0000000-0000-4000-8000-000000000001', 'Bánh tráng nướng Dì Đinh', 150000, 'eat', current_date, '17:20',
      '44444444-4444-4444-8444-444444444444', 'Ăn chiều.', '44444444-4444-4444-8444-444444444444'),
   ('a0000000-0000-4000-8000-000000000001', 'Chè Hiển', 60000, 'eat', current_date, '14:10',
-     '11111111-1111-4111-8111-111111111111', 'Tạt vào sau bữa trưa.', '11111111-1111-4111-8111-111111111111');
+     '11111111-1111-4111-8111-111111111111', 'Tạt vào sau bữa trưa.', '11111111-1111-4111-8111-111111111111'),
+  ('a0000000-0000-4000-8000-000000000001', 'Kem bơ', 80000, 'eat', current_date, '15:40',
+     '33333333-3333-4333-8333-333333333333', 'Mua trong lúc đi chợ.', '33333333-3333-4333-8333-333333333333');
 
 insert into public.expense_shares (expense_id, trip_id, user_id)
 select e.id, e.trip_id, m.user_id
 from public.expenses e join public.trip_members m on m.trip_id = e.trip_id;
+
+-- Where everyone sleeps. Đà Lạt moves from the homestay to a hotel for the last night.
+insert into public.stays (trip_id, name, place_id, check_in, check_out, note, created_by)
+select s.trip, s.name, s.place, t.start_date + s.d0, t.start_date + s.d1, s.note, t.created_by
+from (values
+  ('a0000000-0000-4000-8000-000000000001'::uuid, 'Homestay Đồi Thông', 'c0000000-0000-4000-8000-000000000009'::uuid, 0, 2, '2 phòng đôi, bếp chung.'),
+  ('a0000000-0000-4000-8000-000000000001'::uuid, 'Khách sạn Colline', 'c0000000-0000-4000-8000-000000000010'::uuid, 2, 3, 'Gần chợ, tiện ra sân bay.'),
+  ('a0000000-0000-4000-8000-000000000003'::uuid, 'Villa Rừng Dừa', 'c0000000-0000-4000-8000-000000000034'::uuid, 0, 2, null),
+  ('a0000000-0000-4000-8000-000000000002'::uuid, 'Resort Bãi Trường', 'c0000000-0000-4000-8000-000000000051'::uuid, 0, 3, 'Phòng hướng biển.'),
+  ('a0000000-0000-4000-8000-000000000005'::uuid, 'Khách sạn gần Ratchathewi', 'c0000000-0000-4000-8000-000000000071'::uuid, 0, 4, null)
+) as s(trip, name, place, d0, d1, note)
+join public.trips t on t.id = s.trip;
 
 -- Huy already paid Minh back part of what he owes.
 insert into public.settlements (trip_id, from_user, to_user, amount, created_by) values

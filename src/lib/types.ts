@@ -82,6 +82,20 @@ export type PlacePhoto = {
   url?: string;
 };
 
+/** A stay: where the group sleeps from check_in night until the check_out morning. */
+export type Stay = {
+  id: string;
+  trip_id: string;
+  name: string;
+  place_id: string | null;
+  /** First night (YYYY-MM-DD). */
+  check_in: string;
+  /** Morning of leaving (YYYY-MM-DD), always after check_in. */
+  check_out: string;
+  note: string | null;
+  created_by: string | null;
+};
+
 export type Activity = {
   id: string;
   trip_id: string;

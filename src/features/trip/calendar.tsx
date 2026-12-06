@@ -1,6 +1,16 @@
 import { router } from 'expo-router';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, Text, View, type ViewStyle } from 'react-native';
+import {
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+  type GestureResponderEvent,
+  type PointerEvent as RNPointerEvent,
+  type ViewStyle,
+} from 'react-native';
 import Animated, { FadeIn, FadeInDown, ZoomIn } from 'react-native-reanimated';
 
 import { Glow } from '@/components/surface';
@@ -18,6 +28,7 @@ import type { Activity, Category, Expense } from '@/lib/types';
 
 import { PageTitle } from './bits';
 import { JourneyView } from './journey';
+import { TonightCard } from './stays';
 import { activitiesOn, useTrip } from './trip-context';
 
 type Mode = 'journey' | 'day' | 'week' | 'month';
@@ -287,6 +298,7 @@ function DayView({ day, setDay, wide }: { day: string; setDay: (d: string) => vo
           onNext={idx < t.days.length - 1 ? () => setDay(t.days[idx + 1]) : undefined}
           wide={wide}
         />
+        <TonightCard day={day} />
         {wide ? (
           <View style={{ flexDirection: 'row', gap: 14, alignItems: 'flex-start' }}>
             <View style={{ flex: 1.65, minWidth: 0 }}>{grid}</View>
@@ -703,7 +715,7 @@ function HourGrid({ day, timed, now }: { day: string; timed: Activity[]; now: nu
       xs: byAct.get(a.id) ?? [],
       want: yOf(toMin(a.start_time)!) + 2,
       top: 0,
-      h: compact ? 54 : 58,
+      h: moneyCardH((byAct.get(a.id) ?? []).length, compact),
     })),
     ...extras.map((e) => ({
       kind: 'extra' as const,
@@ -720,6 +732,22 @@ function HourGrid({ day, timed, now }: { day: string; timed: Activity[]; now: nu
     floor = it.top + it.h + 6;
   }
   const height = Math.max(gridH, floor);
+
+  // Tap (or hover, on web) anywhere in the money column to log spending at that exact time.
+  const [hoverY, setHoverY] = useState<number | null>(null);
+  const mOf = (y: number) => {
+    const r = rows.find((x) => y < x.top + x.height) ?? rows[rows.length - 1];
+    if (!r) return h0 * 60;
+    return r.h * 60 + (Math.min(Math.max(y - r.top, 0), r.height) / r.height) * r.span * 60;
+  };
+  const snap = (m: number) => Math.max(0, Math.min(Math.round(m / 15) * 15, 23 * 60 + 45));
+  const yFrom = (e: GestureResponderEvent | RNPointerEvent) => {
+    if (Platform.OS !== 'web') return (e as GestureResponderEvent).nativeEvent.locationY;
+    const ev = e.nativeEvent as unknown as MouseEvent;
+    const el = e.currentTarget as unknown as HTMLElement;
+    return ev.clientY - el.getBoundingClientRect().top;
+  };
+  const hoverMin = hoverY == null ? null : snap(mOf(hoverY));
 
   const daySpent = dayExps.reduce((s, e) => s + e.amount, 0);
   const dayEst = timed.reduce((s, a) => s + a.est_cost, 0);
@@ -769,6 +797,23 @@ function HourGrid({ day, timed, now }: { day: string; timed: Activity[]; now: nu
                 <Text style={[lg.headTotal, { color: totalTone.fg }]} numberOfLines={1}>
                   {formatMoneyShort(daySpent)}
                 </Text>
+                {t.canEdit ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Ghi khoản chi trong ngày"
+                    hitSlop={6}
+                    onPress={() =>
+                      day === todayISO()
+                        ? t.openEditor({ kind: 'expense', now: true })
+                        : t.openEditor({ kind: 'expense', day })
+                    }
+                    style={({ hovered, pressed }) => [
+                      lg.headAdd,
+                      (hovered || pressed) && { transform: [{ scale: 1.08 }] },
+                    ]}>
+                    <Icon name="plus" size={12} color="#fff" strokeWidth={3} />
+                  </Pressable>
+                ) : null}
               </View>
             </View>
           ) : null}
@@ -817,29 +862,23 @@ function HourGrid({ day, timed, now }: { day: string; timed: Activity[]; now: nu
 
             {/* The spending column: a warm receipt-paper strip; tap an hour to log money then. */}
             {width > 0 ? (
-              <View style={[lg.band, { left: mL - 4, width: mW + 4, height }]}>
-                {rows.map(({ h, top, height: rh }) => (
-                  <Pressable
-                    key={h}
-                    disabled={!t.canEdit}
-                    accessibilityLabel={`Ghi chi tiêu lúc ${h}:00`}
-                    onPress={() => t.openEditor({ kind: 'expense', day, time: fromMin(h * 60) })}
-                    style={({ hovered, pressed }) => [
-                      lg.bandCell,
-                      { top, height: rh },
-                      (hovered || pressed) && t.canEdit ? lg.bandCellHover : null,
-                    ]}>
-                    {({ hovered }) =>
-                      hovered && t.canEdit ? (
-                        <View style={lg.bandHint}>
-                          <Icon name="plus" size={11} color={palette.coralDark} strokeWidth={2.8} />
-                          <Text style={lg.bandHintText}>Ghi lúc {String(h).padStart(2, '0')}:00</Text>
-                        </View>
-                      ) : null
-                    }
-                  </Pressable>
-                ))}
-              </View>
+              <Pressable
+                disabled={!t.canEdit}
+                accessibilityLabel="Ghi chi tiêu vào giờ đã chạm"
+                onPress={(e) => t.openEditor({ kind: 'expense', day, time: fromMin(snap(mOf(yFrom(e)))) })}
+                onPointerMove={Platform.OS === 'web' && t.canEdit ? (e) => setHoverY(yFrom(e)) : undefined}
+                onHoverOut={() => setHoverY(null)}
+                style={[lg.band, { left: mL - 4, width: mW + 4, height }]}>
+                {hoverMin != null ? (
+                  <View pointerEvents="none" style={[lg.ghost, { top: yOf(hoverMin) - 12 }]}>
+                    <View style={lg.ghostLine} />
+                    <View style={lg.ghostPill}>
+                      <Icon name="plus" size={11} color="#fff" strokeWidth={3} />
+                      <Text style={lg.ghostText}>Ghi lúc {fromMin(hoverMin)}</Text>
+                    </View>
+                  </View>
+                ) : null}
+              </Pressable>
             ) : null}
 
             {width > 0
@@ -961,6 +1000,26 @@ function HourGrid({ day, timed, now }: { day: string; timed: Activity[]; now: nu
                 })
               : null}
 
+            {/* Cards nudged down to make room keep a pin at their real time. */}
+            {width > 0
+              ? items.map((it) => {
+                  const at = it.kind === 'act' ? yOf(toMin(it.a.start_time)!) : yOf(toMin(it.e.spent_at)!);
+                  if (it.top - at < 14) return null;
+                  const col = it.kind === 'act' ? vivid(it.a.category) : palette.coral;
+                  return (
+                    <View key={`pin${it.key}`} pointerEvents="none">
+                      <View
+                        style={[
+                          lg.pinLine,
+                          { left: mL - 6, top: at, height: it.top + 12 - at, borderColor: `${col}99` },
+                        ]}
+                      />
+                      <View style={[lg.pinDot, { left: mL - 9, top: at - 3, backgroundColor: col }]} />
+                    </View>
+                  );
+                })
+              : null}
+
             {width > 0
               ? items.map((it) =>
                   it.kind === 'act' ? (
@@ -976,6 +1035,16 @@ function HourGrid({ day, timed, now }: { day: string; timed: Activity[]; now: nu
                         it.xs.length || !t.canEdit
                           ? setSpendFor(it.a)
                           : t.openEditor({ kind: 'expense', activity: it.a })
+                      }
+                      onAdd={
+                        t.canEdit
+                          ? () =>
+                              t.openEditor({
+                                kind: 'expense',
+                                activity: it.a,
+                                ...(day === todayISO() && now >= toMin(it.a.start_time)! ? { time: fromMin(now) } : {}),
+                              })
+                          : undefined
                       }
                     />
                   ) : (
@@ -1031,6 +1100,14 @@ function HourGrid({ day, timed, now }: { day: string; timed: Activity[]; now: nu
 }
 
 /** The money side of one activity: what it cost so far, against the plan. */
+const MAX_LINES = 3;
+
+/** Height of an activity's money card: a header, then one line per expense (up to three). */
+function moneyCardH(n: number, compact: boolean) {
+  if (!n) return compact ? 54 : 58;
+  return 34 + Math.min(n, MAX_LINES) * 17 + (n > MAX_LINES ? 15 : 0);
+}
+
 function MoneyCard({
   a,
   xs,
@@ -1039,6 +1116,7 @@ function MoneyCard({
   compact,
   style,
   onPress,
+  onAdd,
 }: {
   a: Activity;
   xs: Expense[];
@@ -1047,6 +1125,7 @@ function MoneyCard({
   compact: boolean;
   style: ViewStyle;
   onPress: () => void;
+  onAdd?: () => void;
 }) {
   const today = todayISO();
   const st = toMin(a.start_time)!;
@@ -1057,12 +1136,11 @@ function MoneyCard({
   const c = CATEGORIES[a.category];
 
   let big: string;
-  let sub: string;
+  let sub = '';
   let tone: { bg: string; fg: string; border: string; dashed?: boolean };
   let pill: { text: string; bg: string; fg: string } | null = null;
   if (xs.length) {
     big = formatMoneyShort(spent);
-    sub = xs.length > 1 ? `${xs.length} khoản · ${xs.map((e) => e.title).join(', ')}` : xs[0].title;
     tone = { bg: '#fff', fg: colors.ink, border: `${vivid(a.category)}55` };
     if (a.est_cost)
       pill =
@@ -1080,44 +1158,77 @@ function MoneyCard({
   }
 
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`Chi tiêu cho ${a.title}: ${big}`}
-      onPress={onPress}
-      style={({ hovered, pressed }) => [
-        lg.money,
-        style,
-        { backgroundColor: tone.bg, borderColor: tone.border, borderStyle: tone.dashed ? 'dashed' : 'solid' },
-        xs.length ? shadow.card : null,
-        hovered && lg.moneyHover,
-        pressed && { transform: [{ scale: 0.98 }] },
-      ]}>
-      <View style={[lg.moneyDot, { backgroundColor: vivid(a.category) }]} />
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-        {!compact ? (
-          <View style={[lg.moneyIcon, { backgroundColor: xs.length ? c.bg : 'transparent' }]}>
-            <Icon
-              name={xs.length ? 'wallet' : ended ? 'plus' : 'clock'}
-              size={12}
-              color={xs.length ? c.color : tone.fg}
-              strokeWidth={2.4}
-            />
+    <View style={[lg.moneyWrap, style]}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={`Chi tiêu cho ${a.title}: ${big}`}
+        onPress={onPress}
+        style={({ hovered, pressed }) => [
+          lg.money,
+          { backgroundColor: tone.bg, borderColor: tone.border, borderStyle: tone.dashed ? 'dashed' : 'solid' },
+          xs.length ? shadow.card : null,
+          hovered && lg.moneyHover,
+          pressed && { transform: [{ scale: 0.98 }] },
+        ]}>
+        <View style={[lg.moneyDot, { backgroundColor: vivid(a.category) }]} />
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, paddingRight: onAdd ? 22 : 0 }}>
+          {!compact ? (
+            <View style={[lg.moneyIcon, { backgroundColor: xs.length ? c.bg : 'transparent' }]}>
+              <Icon
+                name={xs.length ? 'wallet' : ended ? 'plus' : 'clock'}
+                size={12}
+                color={xs.length ? c.color : tone.fg}
+                strokeWidth={2.4}
+              />
+            </View>
+          ) : null}
+          <Text style={[lg.moneyBig, { color: tone.fg }, compact && { fontSize: 14 }]} numberOfLines={1}>
+            {big}
+          </Text>
+          <View style={{ flex: 1 }} />
+          {pill && !compact ? (
+            <Text style={[lg.pill, { backgroundColor: pill.bg, color: pill.fg }]}>{pill.text}</Text>
+          ) : null}
+        </View>
+        {xs.length ? (
+          <View style={{ marginTop: 2 }}>
+            {xs.slice(0, MAX_LINES).map((e) => (
+              <View key={e.id} style={lg.line}>
+                {!compact ? (
+                  <Text style={lg.lineTime} numberOfLines={1}>
+                    {hhmm(e.spent_at) || '··'}
+                  </Text>
+                ) : null}
+                <Text style={lg.lineTitle} numberOfLines={1}>
+                  {e.title}
+                </Text>
+                <Text style={lg.lineMoney}>{formatMoneyShort(e.amount)}</Text>
+              </View>
+            ))}
+            {xs.length > MAX_LINES ? <Text style={lg.lineMore}>+{xs.length - MAX_LINES} khoản nữa</Text> : null}
           </View>
-        ) : null}
-        <Text style={[lg.moneyBig, { color: tone.fg }, compact && { fontSize: 14 }]} numberOfLines={1}>
-          {big}
-        </Text>
-        <View style={{ flex: 1 }} />
-        {pill && !compact ? (
-          <Text style={[lg.pill, { backgroundColor: pill.bg, color: pill.fg }]}>{pill.text}</Text>
-        ) : null}
-      </View>
-      <Text
-        style={[lg.moneySub, !xs.length && ended && a.est_cost ? { color: palette.coralDark } : null]}
-        numberOfLines={1}>
-        {sub}
-      </Text>
-    </Pressable>
+        ) : (
+          <Text style={[lg.moneySub, ended && a.est_cost ? { color: palette.coralDark } : null]} numberOfLines={1}>
+            {sub}
+          </Text>
+        )}
+      </Pressable>
+      {onAdd ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Thêm khoản chi cho ${a.title}`}
+          onPress={onAdd}
+          hitSlop={6}
+          style={({ hovered, pressed }) => [
+            lg.moneyAdd,
+            (hovered || pressed) && { backgroundColor: palette.coral, transform: [{ scale: 1.08 }] },
+          ]}>
+          {({ hovered, pressed }) => (
+            <Icon name="plus" size={12} color={hovered || pressed ? '#fff' : palette.coralDark} strokeWidth={3} />
+          )}
+        </Pressable>
+      ) : null}
+    </View>
   );
 }
 
@@ -1313,6 +1424,15 @@ const lg = StyleSheet.create({
   headDot: { width: 8, height: 8, borderRadius: 4 },
   headText: { fontFamily: font.extrabold, fontSize: 12, letterSpacing: 0.2, color: colors.ink },
   headSub: { fontFamily: font.bold, fontSize: 12, color: colors.muted },
+  headAdd: {
+    width: 20,
+    height: 20,
+    borderRadius: 10,
+    backgroundColor: palette.coral,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: -4,
+  },
   headTotal: { fontFamily: font.display, fontSize: 15, letterSpacing: -0.3, flexShrink: 1 },
   band: {
     position: 'absolute',
@@ -1324,18 +1444,15 @@ const lg = StyleSheet.create({
     borderStyle: 'dashed',
     overflow: 'hidden',
   },
-  bandCell: { position: 'absolute', left: 0, right: 0, height: PX, justifyContent: 'center', alignItems: 'center' },
-  bandCellHover: { backgroundColor: 'rgba(255,107,74,0.08)' },
-  bandHint: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  bandHintText: { fontFamily: font.bold, fontSize: 11, color: palette.coralDark },
   nowText: { right: undefined, paddingHorizontal: 5, fontSize: 10 },
   fold: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, height: FOLD },
   foldLine: { flex: 1, height: 0, borderTopWidth: 1.5, borderStyle: 'dashed', borderColor: '#E3D9CB' },
   foldText: { fontFamily: font.bold, fontSize: 11, color: colors.muted },
   tie: { position: 'absolute', height: 0, borderTopWidth: 1.5, borderStyle: 'dashed', zIndex: 1 },
   blockHover: { transform: [{ translateY: -1 }], boxShadow: '0 8px 18px -8px rgba(120,84,40,0.35)' },
+  moneyWrap: { position: 'absolute', zIndex: 2 },
   money: {
-    position: 'absolute',
+    flex: 1,
     borderRadius: 14,
     borderWidth: 1.5,
     paddingLeft: 12,
@@ -1345,6 +1462,55 @@ const lg = StyleSheet.create({
     gap: 2,
     zIndex: 2,
     transitionDuration: '160ms',
+  },
+  moneyAdd: {
+    position: 'absolute',
+    top: 6,
+    right: 6,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: palette.coralLight,
+    alignItems: 'center',
+    justifyContent: 'center',
+    transitionDuration: '140ms',
+    zIndex: 3,
+  },
+  line: { flexDirection: 'row', alignItems: 'center', gap: 5, height: 17 },
+  lineTime: { fontFamily: font.bold, fontSize: 10, color: colors.muted, width: 34 },
+  lineTitle: { flex: 1, minWidth: 0, fontFamily: font.medium, fontSize: 11, color: colors.inkSoft },
+  lineMoney: { fontFamily: font.extrabold, fontSize: 11, color: colors.ink },
+  lineMore: { fontFamily: font.bold, fontSize: 10, color: colors.muted, height: 15 },
+  ghost: { position: 'absolute', left: 0, right: 0, height: 24, justifyContent: 'center', alignItems: 'center' },
+  ghostLine: {
+    position: 'absolute',
+    left: 4,
+    right: 4,
+    top: 12,
+    borderTopWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: `${palette.coral}AA`,
+  },
+  ghostPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    height: 22,
+    paddingHorizontal: 9,
+    borderRadius: 99,
+    backgroundColor: palette.coral,
+    boxShadow: '0 4px 10px rgba(255,107,74,0.35)',
+  },
+  ghostText: { fontFamily: font.extrabold, fontSize: 11, color: '#fff' },
+  pinLine: { position: 'absolute', width: 0, borderLeftWidth: 1.5, borderStyle: 'dotted', zIndex: 1 },
+  pinDot: {
+    position: 'absolute',
+    width: 7,
+    height: 7,
+    borderRadius: 4,
+    borderWidth: 1.5,
+    borderColor: '#fff',
+    zIndex: 3,
   },
   moneyHover: { transform: [{ translateY: -1 }], boxShadow: '0 10px 22px -10px rgba(120,84,40,0.4)' },
   moneyDot: { position: 'absolute', left: 4, top: 10, bottom: 10, width: 3, borderRadius: 2 },

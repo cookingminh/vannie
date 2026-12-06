@@ -25,6 +25,7 @@ import type { Activity, Category, Expense, Place, PlaceKind } from '@/lib/types'
 
 import { CatChip, PersonChip, SmallLabel } from './bits';
 import { PlacePicker } from './place-picker';
+import { StaySheet } from './stays';
 import { useTrip, type Editor } from './trip-context';
 
 /** Renders whichever editor sheet is open. */
@@ -45,6 +46,8 @@ export function Editors() {
       return <ExpenseSheet key={key} visible={visible} editor={cur} />;
     case 'place':
       return <PlaceSheet key={key} visible={visible} editor={cur} />;
+    case 'stay':
+      return <StaySheet key={key} visible={visible} editor={cur} />;
     case 'budget':
       return <BudgetSheet key={key} visible={visible} />;
   }
@@ -324,10 +327,7 @@ function ExpenseSheet({ visible, editor }: { visible: boolean; editor: Extract<E
   );
   // Logged on the spot: the current time. Otherwise the linked activity's start, if any.
   const [time, setTime] = useState(
-    hhmm(e?.spent_at) ||
-      (editor.now ? fromMin(nowMinutes()) : '') ||
-      editor.time ||
-      (!e ? hhmm(act?.start_time) : ''),
+    hhmm(e?.spent_at) || (editor.now ? fromMin(nowMinutes()) : '') || editor.time || (!e ? hhmm(act?.start_time) : ''),
   );
   const [payer, setPayer] = useState(e?.paid_by ?? t.me);
   const [split, setSplit] = useState<string[]>(e ? e.shares.map((s) => s.user_id) : memberIds);

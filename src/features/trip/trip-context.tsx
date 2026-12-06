@@ -12,7 +12,17 @@ import { useAuth } from '@/lib/auth';
 import { daysBetween, todayISO } from '@/lib/dates';
 import { friendlyError } from '@/lib/format';
 import { supabase } from '@/lib/supabase';
-import type { Activity, Category, Expense, Place, PlaceKind, TripInvite, TripMember, TripRole } from '@/lib/types';
+import type {
+  Activity,
+  Category,
+  Expense,
+  Place,
+  PlaceKind,
+  Stay,
+  TripInvite,
+  TripMember,
+  TripRole,
+} from '@/lib/types';
 
 /** What the shared editor sheets can open with. */
 export type Editor = (
@@ -28,6 +38,7 @@ export type Editor = (
       now?: boolean;
     }
   | { kind: 'place'; place?: Place; lat?: number; lng?: number; name?: string; address?: string; placeKind?: PlaceKind }
+  | { kind: 'stay'; stay?: Stay; night?: string; placeId?: string }
   | { kind: 'budget' }
 ) & { seq?: number };
 
@@ -140,6 +151,7 @@ export function TripProvider({
     };
     const tables = [
       'activities',
+      'stays',
       'expenses',
       'expense_shares',
       'settlements',

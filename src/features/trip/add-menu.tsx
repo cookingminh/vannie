@@ -47,6 +47,15 @@ export function AddMenu({
         run: () => t.openEditor({ kind: 'activity', day: t.focusDay ?? undefined }),
       },
       {
+        key: 'stay',
+        icon: 'catStay',
+        title: 'Thêm chỗ ở',
+        sub: 'Khách sạn, homestay cho những đêm nào',
+        bg: palette.mintLight,
+        fg: palette.mintDark,
+        run: () => t.openEditor({ kind: 'stay' }),
+      },
+      {
         key: 'other',
         icon: 'plus',
         title: 'Khoản chi khác',

@@ -20,6 +20,7 @@ import { distanceM, formatDistance } from '@/lib/geo';
 import { colors, font, palette, radius } from '@/lib/theme';
 import type { Activity, Place } from '@/lib/types';
 
+import { stayOnNight, stayTone, StayRibbon } from './stays';
 import { activitiesOn, useTrip } from './trip-context';
 
 /**
@@ -82,7 +83,6 @@ export function JourneyView({ onOpenDay }: { onOpenDay: (d: string) => void }) {
   const placeById = new Map(t.places.map((p) => [p.id, p]));
   const photoByPlace = new Map<string, string>();
   for (const ph of t.photos) if (ph.url && !photoByPlace.has(ph.place_id)) photoByPlace.set(ph.place_id, ph.url);
-  const stay = t.places.find((p) => p.kind === 'stay');
 
   // Whole-trip numbers for the header.
   const timedAll = t.activities.filter((a) => a.start_time);
@@ -125,6 +125,8 @@ export function JourneyView({ onOpenDay }: { onOpenDay: (d: string) => void }) {
         />
       </View>
 
+      <StayRibbon />
+
       {t.days.map((d, i) => (
         <View key={d} ref={(r) => void (sections.current[d] = r)} collapsable={false}>
           <DayChapter
@@ -138,7 +140,6 @@ export function JourneyView({ onOpenDay }: { onOpenDay: (d: string) => void }) {
             last={i === t.days.length - 1}
             placeById={placeById}
             photoByPlace={photoByPlace}
-            stay={stay}
             onOpenDay={onOpenDay}
           />
         </View>
@@ -246,7 +247,6 @@ function DayChapter({
   last,
   placeById,
   photoByPlace,
-  stay,
   onOpenDay,
 }: {
   day: string;
@@ -259,7 +259,6 @@ function DayChapter({
   last: boolean;
   placeById: Map<string, Place>;
   photoByPlace: Map<string, string>;
-  stay: Place | undefined;
   onOpenDay: (d: string) => void;
 }) {
   const t = useTrip();
@@ -274,10 +273,10 @@ function DayChapter({
   const span = timed.length
     ? `${hhmm(timed[0].start_time)} – ${hhmm(timed[timed.length - 1].end_time ?? timed[timed.length - 1].start_time)}`
     : null;
-  const endsAtStay =
-    !!timed.length &&
-    (timed[timed.length - 1].category === 'stay' || (!!stay && timed[timed.length - 1].place_id === stay.id));
-  const night = !!stay && !last && !!timed.length && !endsAtStay;
+  // Where everyone sleeps tonight (from the trip's stays), shown as the day's last stop.
+  const stay = stayOnNight(t.stays, day);
+  const tone = stay ? stayTone(t.stays, stay.id) : null;
+  const night = !last;
   const highlights = [
     ...new Set(timed.map((a) => (a.place_id ? placeById.get(a.place_id)?.name : null)).filter(Boolean)),
   ].slice(0, 3) as string[];
@@ -378,19 +377,36 @@ function DayChapter({
           </View>
         );
       })}
-      {night && stay ? (
+      {night ? (
         <View style={styles.row}>
           <View style={styles.timeCol} />
           <View style={styles.railCol}>
             <View style={[styles.railLine, { top: 0, height: 10 }, past && styles.railPast]} />
-            <View style={[styles.node, styles.nodeNight]}>
-              <Icon name="moon" size={13} color="#fff" />
+            <View
+              style={[
+                styles.node,
+                styles.nodeNight,
+                tone && { backgroundColor: tone.main },
+                !stay && styles.nodeNightMissing,
+              ]}>
+              <Icon name="moon" size={13} color={stay ? '#fff' : palette.coralDark} />
             </View>
           </View>
-          <Pressable accessibilityRole="button" onPress={() => t.showPlace(stay.id)} style={styles.nightCard}>
-            <Text style={styles.nightText} numberOfLines={1}>
-              Nghỉ đêm ở <Text style={{ fontFamily: font.bold, color: colors.ink }}>{stay.name}</Text>
-            </Text>
+          <Pressable
+            accessibilityRole="button"
+            disabled={!stay && !t.canEdit}
+            onPress={() => t.openEditor(stay ? { kind: 'stay', stay } : { kind: 'stay', night: day })}
+            style={[styles.nightCard, tone && { backgroundColor: tone.light }, !stay && styles.nightCardMissing]}>
+            {stay ? (
+              <Text style={styles.nightText} numberOfLines={1}>
+                Nghỉ đêm ở <Text style={{ fontFamily: font.bold, color: colors.ink }}>{stay.name}</Text>
+                {stay.check_in === day ? <Text style={{ color: tone!.dark }}> · nhận phòng</Text> : null}
+              </Text>
+            ) : (
+              <Text style={[styles.nightText, { color: palette.coralDark, fontFamily: font.bold }]} numberOfLines={1}>
+                Đêm này chưa có chỗ ở{t.canEdit ? ' · chạm để thêm' : ''}
+              </Text>
+            )}
           </Pressable>
         </View>
       ) : null}
@@ -753,6 +769,7 @@ const styles = StyleSheet.create({
     zIndex: 2,
   },
   nodeNight: { backgroundColor: palette.purpleDark, borderColor: palette.purpleDark, marginTop: 6 },
+  nodeNightMissing: { backgroundColor: palette.coralLight, borderColor: palette.coral, borderStyle: 'dashed' },
   pulse: {
     position: 'absolute',
     top: 3,
@@ -812,6 +829,12 @@ const styles = StyleSheet.create({
     backgroundColor: palette.purpleLight,
     paddingHorizontal: 10,
     paddingVertical: 8,
+  },
+  nightCardMissing: {
+    backgroundColor: '#FFF6F2',
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: `${palette.coral}AA`,
   },
   nightText: { fontFamily: font.medium, fontSize: 12, color: colors.inkSoft },
   untimedBox: { gap: 8, marginTop: 12, paddingLeft: TIME_W + RAIL_W + 8 },

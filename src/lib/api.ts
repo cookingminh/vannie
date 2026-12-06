@@ -10,6 +10,7 @@ import type {
   PlacePhoto,
   Profile,
   Settlement,
+  Stay,
   Trip,
   TripInvite,
   TripMember,
@@ -153,12 +154,13 @@ export type TripContents = {
   places: Place[];
   photos: PlacePhoto[];
   activities: Activity[];
+  stays: Stay[];
   expenses: Expense[];
   settlements: Settlement[];
 };
 
 export async function getTripContents(tripId: string): Promise<TripContents> {
-  const [budgets, places, photos, activities, expenses, settlements] = await Promise.all([
+  const [budgets, places, photos, activities, stays, expenses, settlements] = await Promise.all([
     supabase.from('trip_budgets').select('*').eq('trip_id', tripId),
     supabase.from('places').select('*').eq('trip_id', tripId).order('created_at'),
     supabase.from('place_photos').select('*').eq('trip_id', tripId).order('created_at'),
@@ -168,6 +170,7 @@ export async function getTripContents(tripId: string): Promise<TripContents> {
       .eq('trip_id', tripId)
       .order('day')
       .order('start_time', { nullsFirst: true }),
+    supabase.from('stays').select('*').eq('trip_id', tripId).order('check_in'),
     supabase
       .from('expenses')
       .select('*, shares:expense_shares(user_id)')
@@ -176,12 +179,13 @@ export async function getTripContents(tripId: string): Promise<TripContents> {
       .order('created_at', { ascending: false }),
     supabase.from('settlements').select('*').eq('trip_id', tripId).order('created_at'),
   ]);
-  for (const r of [budgets, places, photos, activities, expenses, settlements]) if (r.error) throw r.error;
+  for (const r of [budgets, places, photos, activities, stays, expenses, settlements]) if (r.error) throw r.error;
   return {
     budgets: (budgets.data ?? []) as Budget[],
     places: (places.data ?? []) as Place[],
     photos: (photos.data ?? []) as PlacePhoto[],
     activities: (activities.data ?? []) as Activity[],
+    stays: (stays.data ?? []) as Stay[],
     expenses: (expenses.data ?? []) as unknown as Expense[],
     settlements: (settlements.data ?? []) as Settlement[],
   };
@@ -220,6 +224,34 @@ export async function saveActivity(tripId: string, id: string | null, input: Act
     .single();
   if (error) throw error;
   return data.id as string;
+}
+
+export type StayInput = {
+  name: string;
+  place_id: string | null;
+  check_in: string;
+  check_out: string;
+  note: string | null;
+};
+
+export async function saveStay(tripId: string, id: string | null, input: StayInput): Promise<string> {
+  if (id) {
+    const { error } = await supabase.from('stays').update(input).eq('id', id);
+    if (error) throw error;
+    return id;
+  }
+  const { data, error } = await supabase
+    .from('stays')
+    .insert({ ...input, trip_id: tripId })
+    .select('id')
+    .single();
+  if (error) throw error;
+  return data.id as string;
+}
+
+export async function deleteStay(id: string) {
+  const { error } = await supabase.from('stays').delete().eq('id', id);
+  if (error) throw error;
 }
 
 export async function deleteActivity(id: string) {
