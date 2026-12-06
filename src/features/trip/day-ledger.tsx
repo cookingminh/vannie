@@ -547,6 +547,39 @@ function ActRow({
   );
 
   const missing = !xs.length && ended && a.est_cost > 0;
+  const [busy, setBusy] = useState(false);
+  const { toast } = useFeedback();
+
+  // Most plans cost what was planned: one tap logs the estimate, paid by me and shared by everyone.
+  async function logAsPlanned() {
+    setBusy(true);
+    try {
+      const id = await saveExpense(t.trip.id, null, {
+        title: a.title,
+        amount: a.est_cost,
+        category: a.category,
+        spent_on: day,
+        spent_at: hhmm(a.start_time) || null,
+        paid_by: t.me,
+        split: t.members.map((m) => m.user_id),
+        activity_id: a.id,
+        note: null,
+      });
+      await t.reload();
+      toast(`Đã ghi ${a.title} · ${formatMoneyShort(a.est_cost)}, bạn trả`, 'success', {
+        label: 'Hoàn tác',
+        run: () => {
+          deleteExpense(id)
+            .then(() => t.reload())
+            .catch((err) => toast(friendlyError(err), 'error'));
+        },
+      });
+    } catch (err) {
+      toast(friendlyError(err), 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
   const money = (
     <View
       style={[
@@ -594,26 +627,46 @@ function ActRow({
         <ExpenseLine key={e.id} e={e} extra={!e.activity_id} host={a.title} odd={looksOff(e.amount, a.est_cost)} />
       ))}
       {t.canEdit ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`Ghi chi tiêu cho ${a.title}`}
-          onPress={() =>
-            t.openEditor({
-              kind: 'expense',
-              activity: a,
-              ...(day === today && now >= start ? { time: fromMin(Math.min(now, end)) } : {}),
-            })
-          }
-          style={({ hovered, pressed }) => [
-            styles.moneyAdd,
-            missing && { backgroundColor: palette.coral },
-            (hovered || pressed) && { backgroundColor: missing ? '#F25A39' : palette.coralLight },
-          ]}>
-          <Icon name="plus" size={13} color={missing ? '#fff' : palette.coralDark} strokeWidth={2.8} />
-          <Text style={[styles.moneyAddText, missing && { color: '#fff' }]}>
-            {missing ? 'Ghi ngay' : 'Ghi chi tiêu'}
-          </Text>
-        </Pressable>
+        <View style={{ flexDirection: 'row', gap: 6 }}>
+          {missing ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Ghi ${formatMoneyShort(a.est_cost)} như dự kiến cho ${a.title}`}
+              disabled={busy}
+              onPress={logAsPlanned}
+              style={({ hovered, pressed }) => [
+                styles.moneyAdd,
+                { flex: 1.3, backgroundColor: palette.coral },
+                (hovered || pressed) && { backgroundColor: '#F25A39' },
+              ]}>
+              <Icon name="check" size={13} color="#fff" strokeWidth={3} />
+              <Text style={[styles.moneyAddText, { color: '#fff' }]} numberOfLines={1}>
+                Đúng {formatMoneyShort(a.est_cost)}
+              </Text>
+            </Pressable>
+          ) : null}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Ghi chi tiêu cho ${a.title}`}
+            onPress={() =>
+              t.openEditor({
+                kind: 'expense',
+                activity: a,
+                ...(day === today && now >= start ? { time: fromMin(Math.min(now, end)) } : {}),
+              })
+            }
+            style={({ hovered, pressed }) => [
+              styles.moneyAdd,
+              { flex: 1 },
+              missing && { backgroundColor: '#fff' },
+              (hovered || pressed) && { backgroundColor: palette.coralLight },
+            ]}>
+            <Icon name={missing ? 'edit' : 'plus'} size={13} color={palette.coralDark} strokeWidth={2.6} />
+            <Text style={styles.moneyAddText} numberOfLines={1}>
+              {missing ? 'Số khác' : 'Ghi chi tiêu'}
+            </Text>
+          </Pressable>
+        </View>
       ) : null}
     </View>
   );
@@ -698,7 +751,7 @@ function ExpenseLine({
       </View>
       <View style={{ flex: 1, minWidth: 0 }}>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
-          <Text style={[styles.lineTitle, big && { fontSize: 14 }, { flexShrink: 1 }]} numberOfLines={1}>
+          <Text style={[styles.lineTitle, big && { fontSize: 14 }, { flexShrink: 1 }]} numberOfLines={big ? 2 : 1}>
             {repeat ? `${payer} trả` : e.title}
           </Text>
           {extra ? (
