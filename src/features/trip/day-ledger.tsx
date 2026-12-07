@@ -278,7 +278,7 @@ export function DayLedger({ day, timed, now }: { day: string; timed: Activity[];
         </View>
       ) : null}
 
-      <SpendSheet activity={spendFor} day={day} now={now} onClose={() => setSpendFor(null)} />
+      <SpendSheet activity={spendFor} byAct={byAct} day={day} now={now} onClose={() => setSpendFor(null)} />
     </View>
   );
 }
@@ -483,12 +483,12 @@ function QuickLog({ day, now, stacked }: { day: string; now: number; stacked: bo
         </View>
       ) : null}
       {stacked && !error && !value ? null : (
-      <Text style={[styles.quickHint, error ? { color: palette.coralDark } : null]} numberOfLines={2}>
-        {error ??
-          (value
-            ? `${c.name} · ${formatMoney(value)} · ${when ? `lúc ${when}` : 'chưa ghi giờ'} · bạn trả, chia đều ${t.members.length} người`
-            : `Ghi nhanh: bạn trả, chia đều cả nhóm${isToday ? ', giờ là bây giờ' : ''}. Hạng mục tự đoán theo tên, chạm biểu tượng để đổi.`)}
-      </Text>
+        <Text style={[styles.quickHint, error ? { color: palette.coralDark } : null]} numberOfLines={2}>
+          {error ??
+            (value
+              ? `${c.name} · ${formatMoney(value)} · ${when ? `lúc ${when}` : 'chưa ghi giờ'} · bạn trả, chia đều ${t.members.length} người`
+              : `Ghi nhanh: bạn trả, chia đều cả nhóm${isToday ? ', giờ là bây giờ' : ''}. Hạng mục tự đoán theo tên, chạm biểu tượng để đổi.`)}
+        </Text>
       )}
     </View>
   );
@@ -647,126 +647,129 @@ function ActRow({
       setBusy(false);
     }
   }
+  const logMore = () =>
+    t.openEditor({
+      kind: 'expense',
+      activity: a,
+      ...(day === today && now >= start ? { time: fromMin(Math.min(now, end)) } : {}),
+    });
+  // Who paid, as a small stack of dots: the detail lives in the sheet.
+  const payers = [...new Set(xs.map((e) => e.paid_by))];
   const money = (
     <View
       style={[
         styles.money,
         missing && styles.moneyMissing,
         !xs.length && !missing && styles.moneyIdle,
-        { flex: 1 },
+        { flex: 1, alignSelf: 'flex-start' },
         !wide && { padding: 6 },
       ]}>
-      {!wide && t.canEdit && !missing ? (
+      {t.canEdit && !missing ? (
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`Ghi chi tiêu cho ${a.title}`}
           hitSlop={8}
-          onPress={() =>
-            t.openEditor({
-              kind: 'expense',
-              activity: a,
-              ...(day === today && now >= start ? { time: fromMin(Math.min(now, end)) } : {}),
-            })
-          }
+          onPress={logMore}
           style={({ hovered, pressed }) => [styles.moneyPlus, (hovered || pressed) && { backgroundColor: '#FFD9CC' }]}>
           <Icon name="plus" size={14} color={palette.coralDark} strokeWidth={3} />
         </Pressable>
       ) : null}
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`Chi tiêu cho ${a.title}`}
-        onPress={onMoney}
-        style={({ hovered }) => [styles.moneyHead, !wide && styles.moneyHeadSm, hovered && { opacity: 0.8 }]}>
-        {xs.length && !wide ? (
+        accessibilityLabel={`Xem chi tiết chi tiêu cho ${a.title}`}
+        onPress={xs.length ? onMoney : missing || !t.canEdit ? onMoney : logMore}
+        style={({ hovered }) => [
+          styles.moneySum,
+          t.canEdit && !missing && { paddingRight: wide ? 32 : 26 },
+          hovered && { opacity: 0.8 },
+        ]}>
+        {xs.length ? (
           <>
-            <Text style={styles.moneyBig}>{formatMoneyShort(spent)}</Text>
-            {a.est_cost ? (
-              <Text style={[styles.moneyOf, { color: d > 0 ? palette.coralDark : palette.mintDark }]}>
-                {d > 0 ? `vượt ${formatMoneyShort(d)}` : d === 0 ? 'đúng dự kiến' : `dư ${formatMoneyShort(-d)}`}
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+              <Text style={[styles.moneyBig, !wide && { fontSize: 15 }, { flexShrink: 1 }]} numberOfLines={1}>
+                {formatMoneyShort(spent)}
               </Text>
-            ) : null}
-          </>
-        ) : xs.length ? (
-          <>
-            <Text style={styles.moneyBig}>{formatMoneyShort(spent)}</Text>
-            {a.est_cost ? (
-              <Text
-                style={[
-                  styles.pill,
-                  d > 0
-                    ? { backgroundColor: palette.coralLight, color: palette.coralDark }
-                    : { backgroundColor: palette.mintLight, color: palette.mintDark },
-                ]}>
-                {d > 0 ? `vượt ${formatMoneyShort(d)}` : d === 0 ? 'đúng dự kiến' : `dư ${formatMoneyShort(-d)}`}
-              </Text>
-            ) : null}
-            <View style={{ flex: 1 }} />
-            <Text style={styles.moneyOf}>{a.est_cost ? `dự kiến ${formatMoneyShort(a.est_cost)}` : 'không dự kiến'}</Text>
+              {xs.some((e) => looksOff(e.amount, a.est_cost)) ? (
+                <Icon name="alert" size={13} color={palette.sunDark} strokeWidth={2.6} />
+              ) : null}
+            </View>
+            {!wide ? (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+                <Text
+                  style={[styles.moneyOf, a.est_cost ? { color: d > 0 ? palette.coralDark : palette.mintDark } : null]}
+                  numberOfLines={1}>
+                  {!a.est_cost
+                    ? `${xs.length} khoản`
+                    : d > 0
+                      ? `vượt ${formatMoneyShort(d)}`
+                      : d === 0
+                        ? 'đúng dự kiến'
+                        : `dư ${formatMoneyShort(-d)}`}
+                </Text>
+              </View>
+            ) : (
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                <View style={{ flexDirection: 'row' }}>
+                  {payers.slice(0, 3).map((id, i) => (
+                    <View
+                      key={id}
+                      style={[
+                        styles.payer,
+                        { backgroundColor: colorFor(id), marginLeft: i ? -4 : 0, borderWidth: 1, borderColor: '#fff' },
+                      ]}>
+                      <Text style={styles.payerText}>{initials(t.memberName(id))}</Text>
+                    </View>
+                  ))}
+                </View>
+                <Text style={styles.moneyOf}>{xs.length} khoản</Text>
+                {a.est_cost ? (
+                  <Text style={[styles.moneyOf, { color: d > 0 ? palette.coralDark : palette.mintDark }]}>
+                    {d > 0 ? `vượt ${formatMoneyShort(d)}` : d === 0 ? 'đúng dự kiến' : `dư ${formatMoneyShort(-d)}`}
+                  </Text>
+                ) : null}
+              </View>
+            )}
           </>
         ) : (
-          <>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
             <Icon name={missing ? 'wallet' : 'clock'} size={14} color={missing ? palette.coralDark : colors.muted} />
             <Text style={[styles.moneyIdleText, missing && { color: palette.coralDark }]} numberOfLines={1}>
-              {missing
-                ? wide
-                  ? `Chưa ghi · dự kiến ~${formatMoneyShort(a.est_cost)}`
-                  : 'Chưa ghi'
-                : a.est_cost
-                  ? `Dự kiến ${formatMoneyShort(a.est_cost)}`
-                  : 'Không tốn tiền'}
+              {missing ? 'Chưa ghi' : a.est_cost ? `Dự kiến ${formatMoneyShort(a.est_cost)}` : 'Không tốn tiền'}
             </Text>
-          </>
+          </View>
         )}
       </Pressable>
-      {xs.map((e) => (
-        <ExpenseLine
-          key={e.id}
-          e={e}
-          extra={!e.activity_id}
-          host={a.title}
-          odd={looksOff(e.amount, a.est_cost)}
-          compact={!wide}
-        />
-      ))}
-      {t.canEdit && (wide || missing) ? (
+      {t.canEdit && missing ? (
         <View style={{ flexDirection: wide ? 'row' : 'column', gap: 6 }}>
-          {missing ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Ghi ${formatMoneyShort(a.est_cost)} như dự kiến cho ${a.title}`}
-              disabled={busy}
-              onPress={logAsPlanned}
-              style={({ hovered, pressed }) => [
-                styles.moneyAdd,
-                wide && { flex: 1.3 },
-                { backgroundColor: palette.coral },
-                (hovered || pressed) && { backgroundColor: '#F25A39' },
-              ]}>
-              <Icon name="check" size={13} color="#fff" strokeWidth={3} />
-              <Text style={[styles.moneyAddText, { color: '#fff' }]} numberOfLines={1}>
-                Đúng {formatMoneyShort(a.est_cost)}
-              </Text>
-            </Pressable>
-          ) : null}
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={`Ghi chi tiêu cho ${a.title}`}
-            onPress={() =>
-              t.openEditor({
-                kind: 'expense',
-                activity: a,
-                ...(day === today && now >= start ? { time: fromMin(Math.min(now, end)) } : {}),
-              })
-            }
+            accessibilityLabel={`Ghi ${formatMoneyShort(a.est_cost)} như dự kiến cho ${a.title}`}
+            disabled={busy}
+            onPress={logAsPlanned}
+            style={({ hovered, pressed }) => [
+              styles.moneyAdd,
+              wide && { flex: 1.3 },
+              { backgroundColor: palette.coral },
+              (hovered || pressed) && { backgroundColor: '#F25A39' },
+            ]}>
+            <Icon name="check" size={13} color="#fff" strokeWidth={3} />
+            <Text style={[styles.moneyAddText, { color: '#fff' }]} numberOfLines={1}>
+              Đúng {formatMoneyShort(a.est_cost)}
+            </Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Ghi số khác cho ${a.title}`}
+            onPress={logMore}
             style={({ hovered, pressed }) => [
               styles.moneyAdd,
               wide && { flex: 1 },
-              missing && { backgroundColor: '#fff' },
+              { backgroundColor: '#fff' },
               (hovered || pressed) && { backgroundColor: palette.coralLight },
             ]}>
-            <Icon name={missing ? 'edit' : 'plus'} size={13} color={palette.coralDark} strokeWidth={2.6} />
+            <Icon name="edit" size={13} color={palette.coralDark} strokeWidth={2.6} />
             <Text style={styles.moneyAddText} numberOfLines={1}>
-              {missing ? 'Số khác' : wide ? 'Ghi chi tiêu' : 'Ghi'}
+              Số khác
             </Text>
           </Pressable>
         </View>
@@ -1010,11 +1013,14 @@ function NowRow({ day, at, wide }: { day: string; at: number; wide: boolean }) {
 /** What exactly was spent on one activity, with a way to add more. */
 function SpendSheet({
   activity,
+  byAct,
   day,
   now,
   onClose,
 }: {
   activity: Activity | null;
+  /** What the timeline card counts for each activity: linked entries plus unplanned ones made meanwhile. */
+  byAct: Map<string, Expense[]>;
   day: string;
   now: number;
   onClose: () => void;
@@ -1026,9 +1032,7 @@ function SpendSheet({
   const a = activity ?? shown;
   if (!a) return null;
   const c = CATEGORIES[a.category];
-  const xs = t.expenses
-    .filter((e) => e.activity_id === a.id)
-    .sort((x, y) => (x.spent_at ?? '99').localeCompare(y.spent_at ?? '99'));
+  const xs = byAct.get(a.id) ?? t.expenses.filter((e) => e.activity_id === a.id);
   const spent = xs.reduce((s, e) => s + e.amount, 0);
   const est = a.est_cost;
   const d = spent - est;
@@ -1128,13 +1132,38 @@ function SpendSheet({
                   <Text style={styles.logTime}>{hhmm(e.spent_at) || '--:--'}</Text>
                   {i < xs.length - 1 ? <View style={styles.logRail} /> : null}
                 </View>
-                <View style={{ flex: 1, minWidth: 0 }}>
-                  <Text style={styles.logTitle} numberOfLines={1}>
-                    {e.title}
-                  </Text>
-                  <Text style={styles.logSub} numberOfLines={1}>
-                    {t.memberName(e.paid_by)} trả · chia {e.shares.length} người
-                  </Text>
+                <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <Text style={[styles.logTitle, { flexShrink: 1 }]} numberOfLines={2}>
+                      {e.title}
+                    </Text>
+                    {!e.activity_id ? (
+                      <View style={styles.extraTag}>
+                        <Text style={styles.extraTagText}>phát sinh</Text>
+                      </View>
+                    ) : null}
+                  </View>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5 }}>
+                    <View style={[styles.payer, { backgroundColor: colorFor(e.paid_by) }]}>
+                      <Text style={styles.payerText}>{initials(t.memberName(e.paid_by))}</Text>
+                    </View>
+                    <Text style={styles.logSub} numberOfLines={1}>
+                      {t.memberName(e.paid_by)} trả ·{' '}
+                      {e.shares.length === t.members.length
+                        ? `chia đều ${e.shares.length}`
+                        : e.shares.length === 1
+                          ? 'một mình'
+                          : `chia ${e.shares.length} người`}
+                      {e.shares.length > 1
+                        ? ` · mỗi người ${formatMoneyShort(Math.round(e.amount / e.shares.length))}`
+                        : ''}
+                    </Text>
+                  </View>
+                  {e.note ? (
+                    <Text style={styles.logNote} numberOfLines={3}>
+                      “{e.note}”
+                    </Text>
+                  ) : null}
                 </View>
                 <Text style={styles.logMoney}>{formatMoney(e.amount)}</Text>
               </Pressable>
@@ -1287,14 +1316,16 @@ const styles = StyleSheet.create({
   colHeadBox: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   planTime: { fontFamily: font.display, fontSize: 13, letterSpacing: -0.2, color: colors.ink },
   planTitleSm: { fontSize: 14, lineHeight: 18 },
+  logNote: { fontFamily: font.medium, fontSize: 12, color: colors.inkSoft, fontStyle: 'italic', lineHeight: 17 },
+  moneySum: { gap: 2, paddingHorizontal: 4, paddingVertical: 2 },
   moneyPlus: {
     position: 'absolute',
-    top: 6,
-    right: 6,
+    top: 5,
+    right: 5,
     zIndex: 1,
-    width: 28,
-    height: 28,
-    borderRadius: 14,
+    width: 24,
+    height: 24,
+    borderRadius: 12,
     backgroundColor: palette.coralLight,
     alignItems: 'center',
     justifyContent: 'center',
